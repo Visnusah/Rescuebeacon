@@ -6,7 +6,11 @@ import { GlassCard } from '@/components/layout/GlassCard';
 import { SafeWidget } from '@/core/errors/SafeWidget';
 import { useAppTheme } from '@/core/theme/ThemeContext';
 import { Fonts, Radii } from '@/core/theme/tokens';
-import { formatEtaOffset24h } from '@/domain/formatters/trekTime.formatters';
+import { computeDepartureShiftMinutes } from '@/domain/builders/trekPlan.builder';
+import {
+  formatDurationShort,
+  formatEtaOffset24h,
+} from '@/domain/formatters/trekTime.formatters';
 import { summarizeDraftGroup, validateTrekDraft } from '@/domain/validators/trek.validators';
 import { useAuthStore } from '@/state/useAuthStore';
 import { selectDraftRoute, useTrekStore } from '@/state/useTrekStore';
@@ -39,6 +43,8 @@ export function ReviewStartStep({ onBack, onStarting, onStarted }: ReviewStartSt
   const issues = useMemo(() => validateTrekDraft(draft, route), [draft, route]);
   const group = summarizeDraftGroup(draft.members, draft.isSolo);
   const firstStop = draft.plannedStops[0];
+  // Same rule the repository applies on start (see computeDepartureShiftMinutes).
+  const departureShift = computeDepartureShiftMinutes(new Date());
   const emergencyContact = contactDisplayName(
     user?.safetyProfile?.emergencyContact.nameAndRelation
   );
@@ -78,12 +84,23 @@ export function ReviewStartStep({ onBack, onStarting, onStarted }: ReviewStartSt
           <SummaryRow label="Group size" value={group.label} />
           <SummaryRow
             label="First ETA"
-            value={firstStop ? `CP A · ${formatEtaOffset24h(firstStop.etaOffsetMinutes)}` : '—'}
+            value={
+              firstStop
+                ? `CP A · ${formatEtaOffset24h(firstStop.etaOffsetMinutes + departureShift)}`
+                : '—'
+            }
             mono
           />
           <SummaryRow label="Emergency contact" value={emergencyContact} />
         </GlassCard>
       </SafeWidget>
+
+      {departureShift > 0 ? (
+        <DemoNoticeBanner
+          title="Starting after 08:00"
+          subtitle={`Every ETA moves back ${formatDurationShort(departureShift)} so your plan matches your real departure.`}
+        />
+      ) : null}
 
       {issues.length > 0 ? (
         <DemoNoticeBanner

@@ -1,0 +1,153 @@
+import { ChevronDown, FlaskConical } from 'lucide-react-native';
+import React, { useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { SelectableChip } from '@/components/inputs/SelectableChip';
+import { GlassCard } from '@/components/layout/GlassCard';
+import { useAppTheme } from '@/core/theme/ThemeContext';
+import { Radii, TouchTargets } from '@/core/theme/tokens';
+import { formatDurationShort, formatIsoTime24h } from '@/domain/formatters/trekTime.formatters';
+
+interface DemoStatusControlsProps {
+  nowMs: number;
+  clockOffsetMinutes: number;
+  /** Label of the next checkpoint ("CP B"), null when every checkpoint is done. */
+  nextLabel: string | null;
+  forceOffline: boolean;
+  lowBatterySimulated: boolean;
+  sosActive: boolean;
+  busy: boolean;
+  onAdvance: (minutes: number) => void;
+  /** Jumps the clock to N minutes past the next ETA. */
+  onJumpPastEta: (minutesLate: number) => void;
+  onResetClock: () => void;
+  onCheckIn: () => void;
+  onToggleOffline: () => void;
+  onToggleLowBattery: () => void;
+  onCancelSos: () => void;
+}
+
+/**
+ * Expo Go has no second phone, no real trail and no coordinator — these controls let a
+ * tester walk every escalation colour in a minute. Collapsed by default; never persisted.
+ */
+export function DemoStatusControls(props: DemoStatusControlsProps) {
+  const { palette } = useAppTheme();
+  const [open, setOpen] = useState(false);
+  const shift =
+    props.clockOffsetMinutes === 0
+      ? 'Real time'
+      : `${props.clockOffsetMinutes > 0 ? '+' : '−'}${formatDurationShort(Math.abs(props.clockOffsetMinutes))}`;
+
+  return (
+    <GlassCard radius={Radii.xl} padding={0}>
+      <Pressable
+        onPress={() => setOpen((v) => !v)}
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        accessibilityLabel="Demo controls"
+        accessibilityHint="Simulate time passing, check-ins, signal loss and low battery"
+        style={styles.header}
+      >
+        <View style={[styles.iconWrap, { backgroundColor: palette.accentSoft }]}>
+          <FlaskConical size={18} color={palette.accent} />
+        </View>
+        <View style={styles.headerText}>
+          <Text style={[styles.title, { color: palette.textPrimary }]}>Demo controls</Text>
+          <Text style={[styles.subtitle, { color: palette.textSecondary }]}>
+            Trek clock {formatIsoTime24h(new Date(props.nowMs).toISOString())} · {shift}
+          </Text>
+        </View>
+        <ChevronDown
+          size={20}
+          color={palette.textSecondary}
+          style={{ transform: [{ rotate: open ? '180deg' : '0deg' }] }}
+        />
+      </Pressable>
+
+      {open ? (
+        <View style={styles.body}>
+          <Text style={[styles.section, { color: palette.textMuted }]}>Time</Text>
+          <View style={styles.chips}>
+            <SelectableChip label="+15 min" selected={false} onPress={() => props.onAdvance(15)} />
+            <SelectableChip label="+1 h" selected={false} onPress={() => props.onAdvance(60)} />
+            {props.nextLabel ? (
+              <>
+                <SelectableChip
+                  label={`${props.nextLabel} ETA +18m`}
+                  selected={false}
+                  onPress={() => props.onJumpPastEta(18)}
+                />
+                <SelectableChip
+                  label={`${props.nextLabel} ETA +47m`}
+                  selected={false}
+                  onPress={() => props.onJumpPastEta(47)}
+                />
+              </>
+            ) : null}
+            <SelectableChip
+              label="Real time"
+              selected={props.clockOffsetMinutes === 0}
+              onPress={props.onResetClock}
+            />
+          </View>
+
+          <Text style={[styles.section, { color: palette.textMuted }]}>Trail</Text>
+          <View style={styles.chips}>
+            {props.nextLabel ? (
+              <SelectableChip
+                label={props.busy ? 'Checking in…' : `Check in at ${props.nextLabel}`}
+                selected={false}
+                onPress={props.onCheckIn}
+              />
+            ) : null}
+            {props.sosActive ? (
+              <SelectableChip label="Cancel SOS" selected={false} onPress={props.onCancelSos} />
+            ) : null}
+          </View>
+
+          <Text style={[styles.section, { color: palette.textMuted }]}>Device</Text>
+          <View style={styles.chips}>
+            <SelectableChip
+              label="No signal"
+              selected={props.forceOffline}
+              onPress={props.onToggleOffline}
+            />
+            <SelectableChip
+              label="Battery 18%"
+              selected={props.lowBatterySimulated}
+              onPress={props.onToggleLowBattery}
+            />
+          </View>
+
+          <Text style={[styles.footnote, { color: palette.textMuted }]}>
+            Phase 4 replaces “Check in” with a real checkpoint QR scan.
+          </Text>
+        </View>
+      ) : null}
+    </GlassCard>
+  );
+}
+
+const styles = StyleSheet.create({
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    padding: 16,
+    minHeight: TouchTargets.minHeight,
+  },
+  iconWrap: {
+    width: 36,
+    height: 36,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  headerText: { flex: 1, gap: 2 },
+  title: { fontSize: 15, fontWeight: '600' },
+  subtitle: { fontSize: 13 },
+  body: { paddingHorizontal: 16, paddingBottom: 18, gap: 10 },
+  section: { fontSize: 12, fontWeight: '700', letterSpacing: 0.6, textTransform: 'uppercase' },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  footnote: { fontSize: 12, marginTop: 4 },
+});

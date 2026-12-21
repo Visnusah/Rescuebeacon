@@ -36,4 +36,33 @@ export interface ITrekRepository {
   startTrek(input: StartTrekInput): Promise<Result<ActiveTrek, AppError>>;
   /** Closes the active trek and moves it to history (Phase 5 adds the full completion flow). */
   endActiveTrek(userId: string): Promise<Result<PastTrekSummary, AppError>>;
+
+  // ── Phase 3: live status ────────────────────────────────────────────────
+  /** Records a checkpoint check-in (Phase 4 calls this after a QR scan + headcount). */
+  recordCheckIn(userId: string, input: CheckInInput): Promise<Result<ActiveTrek, AppError>>;
+  /** "I'm OK — send status" while late. */
+  sendStatusPing(userId: string, input: DeliveryInput): Promise<Result<ActiveTrek, AppError>>;
+  /** Saves an SOS for the given segment. Saved locally first; delivery may be queued. */
+  raiseSos(userId: string, input: RaiseSosInput): Promise<Result<ActiveTrek, AppError>>;
+  /** Clears an SOS (demo / false alarm). */
+  cancelSos(userId: string): Promise<Result<ActiveTrek, AppError>>;
+  /** Marks every queued record as delivered once signal returns. */
+  flushOutbox(userId: string): Promise<Result<ActiveTrek | null, AppError>>;
+}
+
+export interface DeliveryInput {
+  /** false → the record is stored as `queued` until flushOutbox runs. */
+  readonly online: boolean;
+  /** Defaults to now; the demo clock passes a shifted time. */
+  readonly at?: Date;
+}
+
+export interface CheckInInput extends DeliveryInput {
+  readonly checkpointId: string;
+  readonly membersPresent: number;
+}
+
+export interface RaiseSosInput extends DeliveryInput {
+  readonly fromCheckpointId: string | null;
+  readonly toCheckpointId: string | null;
 }

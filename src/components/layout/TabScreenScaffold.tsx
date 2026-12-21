@@ -9,6 +9,8 @@ interface TabScreenScaffoldProps {
   eyebrow?: string;
   title: string;
   rightAccessory?: ReactNode;
+  /** Rendered above the title (e.g. offline / low-battery banners). */
+  aboveHeader?: ReactNode;
   children: ReactNode;
 }
 
@@ -20,6 +22,7 @@ export function TabScreenScaffold({
   eyebrow,
   title,
   rightAccessory,
+  aboveHeader,
   children,
 }: TabScreenScaffoldProps) {
   const { palette } = useAppTheme();
@@ -34,6 +37,7 @@ export function TabScreenScaffold({
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
         >
+          {aboveHeader ?? null}
           <View style={styles.headerRow}>
             <View style={styles.headerText}>
               {eyebrow ? (

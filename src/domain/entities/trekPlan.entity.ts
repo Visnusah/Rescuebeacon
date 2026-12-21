@@ -1,4 +1,5 @@
 import type { DeclaredFitness, Group, Itinerary, Route } from './trek.entity';
+import type { TrekCheckIn, TrekSos, TrekStatusPing } from './trekStatus.entity';
 
 /**
  * Phase 2 — "Start a Trek" entities.
@@ -61,6 +62,15 @@ export interface ActiveTrek {
   readonly bufferNotes: string;
   readonly emergencyContactName: string;
   readonly startedAt: string;
+  /**
+   * Minutes every planned ETA was pushed back because the group left later than the
+   * planned 08:00 day-1 departure (0 when on time). Shown on the Active Trip screen.
+   */
+  readonly departureShiftMinutes: number;
+  /** Phase 3 live-status records (oldest first). */
+  readonly checkIns: readonly TrekCheckIn[];
+  readonly statusPings: readonly TrekStatusPing[];
+  readonly sos: TrekSos | null;
 }
 
 export type PastTrekStatus = 'closed' | 'returned_early';

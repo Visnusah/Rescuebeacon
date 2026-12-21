@@ -1,9 +1,28 @@
 import { createAppError, type AppError } from '@/core/errors/AppError';
 import { safeStorage } from '@/core/platform/storage';
 import { err, ok, type Result } from '@/core/result/Result';
-import { buildGroupFromDraft, buildItineraryV1 } from '@/domain/builders/trekPlan.builder';
-import type { ActiveTrek, BaseStation, PastTrekSummary, Route } from '@/domain/entities';
-import type { ITrekRepository, StartTrekInput } from '@/domain/repositories/trek.repository';
+import {
+  buildGroupFromDraft,
+  buildItineraryV1,
+  computeDepartureShiftMinutes,
+} from '@/domain/builders/trekPlan.builder';
+import type {
+  ActiveTrek,
+  BaseStation,
+  DeliveryState,
+  PastTrekSummary,
+  Route,
+  TrekCheckIn,
+  TrekSos,
+  TrekStatusPing,
+} from '@/domain/entities';
+import type {
+  CheckInInput,
+  DeliveryInput,
+  ITrekRepository,
+  RaiseSosInput,
+  StartTrekInput,
+} from '@/domain/repositories/trek.repository';
 import {
   normalizeStationCode,
   parseRescueBeaconQr,
@@ -44,6 +63,26 @@ function isActiveTrek(value: unknown): value is ActiveTrek {
     !!v.itinerary &&
     Array.isArray(v.itinerary.plannedCheckpoints)
   );
+}
+
+/**
+ * Phase 2 builds stored treks without the Phase 3 status fields — default them so an
+ * in-progress demo trek survives the app update instead of being discarded.
+ */
+function normalizeActiveTrek(trek: ActiveTrek): ActiveTrek {
+  const raw = trek as Partial<ActiveTrek> & ActiveTrek;
+  return {
+    ...raw,
+    departureShiftMinutes:
+      typeof raw.departureShiftMinutes === 'number' ? raw.departureShiftMinutes : 0,
+    checkIns: Array.isArray(raw.checkIns) ? raw.checkIns : [],
+    statusPings: Array.isArray(raw.statusPings) ? raw.statusPings : [],
+    sos: raw.sos && typeof raw.sos === 'object' ? raw.sos : null,
+  };
+}
+
+function deliveryStateFor(online: boolean): DeliveryState {
+  return online ? 'delivered' : 'queued';
 }
 
 function isPastTrek(value: unknown): value is PastTrekSummary {
@@ -127,7 +166,7 @@ class DemoTrekService implements ITrekRepository {
         await safeStorage.remove(STORAGE_KEYS.active(userId));
         return ok(null);
       }
-      return ok(stored);
+      return ok(normalizeActiveTrek(stored));
     } catch (cause) {
       return err(createAppError('STORAGE_ERROR', 'Unable to load your active trek.', { cause }));
     }
@@ -170,11 +209,13 @@ class DemoTrekService implements ITrekRepository {
     const startDate = input.startDate ?? new Date();
     const groupId = createId('grp');
     const group = buildGroupFromDraft({ draft, groupId, leaderUserId: userId });
+    const departureShiftMinutes = computeDepartureShiftMinutes(startDate);
     const itinerary = buildItineraryV1({
       draft,
       itineraryId: createId('itn'),
       groupId,
       startDate,
+      departureShiftMinutes,
     });
 
     const trek: ActiveTrek = {
@@ -188,6 +229,10 @@ class DemoTrekService implements ITrekRepository {
       bufferNotes: draft.bufferNotes.trim(),
       emergencyContactName: emergencyContactName.trim() || 'Not set',
       startedAt: startDate.toISOString(),
+      departureShiftMinutes,
+      checkIns: [],
+      statusPings: [],
+      sos: null,
     };
 
     try {
@@ -226,6 +271,100 @@ class DemoTrekService implements ITrekRepository {
     await safeStorage.setJson(STORAGE_KEYS.history(userId), [summary, ...history]);
     await safeStorage.remove(STORAGE_KEYS.active(userId));
     return ok(summary);
+  }
+
+  // ── Phase 3: live status ────────────────────────────────────────────────
+
+  /** Load → transform → persist the active trek. */
+  private async updateActiveTrek(
+    userId: string,
+    mutate: (trek: ActiveTrek) => Result<ActiveTrek, AppError>
+  ): Promise<Result<ActiveTrek, AppError>> {
+    const activeRes = await this.getActiveTrek(userId);
+    if (!activeRes.ok) return activeRes;
+    if (!activeRes.value) {
+      return err(createAppError('TREK_NOT_ACTIVE', 'There is no active trek.'));
+    }
+    const next = mutate(activeRes.value);
+    if (!next.ok) return next;
+    try {
+      await safeStorage.setJson(STORAGE_KEYS.active(userId), next.value);
+      return next;
+    } catch (cause) {
+      return err(createAppError('STORAGE_ERROR', 'Unable to save on this device.', { cause }));
+    }
+  }
+
+  async recordCheckIn(userId: string, input: CheckInInput): Promise<Result<ActiveTrek, AppError>> {
+    return this.updateActiveTrek(userId, (trek) => {
+      const planned = trek.itinerary.plannedCheckpoints.some(
+        (p) => p.checkpointId === input.checkpointId
+      );
+      if (!planned) {
+        return err(createAppError('TREK_QR_INVALID', 'That checkpoint is not on your plan.'));
+      }
+      const checkIn: TrekCheckIn = {
+        id: createId('ci'),
+        checkpointId: input.checkpointId,
+        timestamp: (input.at ?? new Date()).toISOString(),
+        membersPresent: Math.max(1, Math.round(input.membersPresent)),
+        deliveryState: deliveryStateFor(input.online),
+      };
+      return ok({ ...trek, checkIns: [...trek.checkIns, checkIn] });
+    });
+  }
+
+  async sendStatusPing(userId: string, input: DeliveryInput): Promise<Result<ActiveTrek, AppError>> {
+    return this.updateActiveTrek(userId, (trek) => {
+      const ping: TrekStatusPing = {
+        id: createId('ping'),
+        timestamp: (input.at ?? new Date()).toISOString(),
+        deliveryState: deliveryStateFor(input.online),
+      };
+      return ok({ ...trek, statusPings: [...trek.statusPings, ping] });
+    });
+  }
+
+  async raiseSos(userId: string, input: RaiseSosInput): Promise<Result<ActiveTrek, AppError>> {
+    return this.updateActiveTrek(userId, (trek) => {
+      if (trek.sos) return ok(trek); // idempotent: a second press never creates a second SOS
+      const sos: TrekSos = {
+        id: createId('sos'),
+        triggeredAt: (input.at ?? new Date()).toISOString(),
+        fromCheckpointId: input.fromCheckpointId,
+        toCheckpointId: input.toCheckpointId,
+        deliveryState: deliveryStateFor(input.online),
+      };
+      return ok({ ...trek, sos });
+    });
+  }
+
+  async cancelSos(userId: string): Promise<Result<ActiveTrek, AppError>> {
+    return this.updateActiveTrek(userId, (trek) => ok({ ...trek, sos: null }));
+  }
+
+  async flushOutbox(userId: string): Promise<Result<ActiveTrek | null, AppError>> {
+    const activeRes = await this.getActiveTrek(userId);
+    if (!activeRes.ok || !activeRes.value) return activeRes;
+    const trek = activeRes.value;
+    const hasQueued =
+      trek.checkIns.some((c) => c.deliveryState === 'queued') ||
+      trek.statusPings.some((p) => p.deliveryState === 'queued') ||
+      trek.sos?.deliveryState === 'queued';
+    if (!hasQueued) return ok(trek);
+
+    return this.updateActiveTrek(userId, (t) =>
+      ok({
+      ...t,
+      checkIns: t.checkIns.map((c) =>
+        c.deliveryState === 'queued' ? { ...c, deliveryState: 'delivered' } : c
+      ),
+      statusPings: t.statusPings.map((p) =>
+        p.deliveryState === 'queued' ? { ...p, deliveryState: 'delivered' } : p
+      ),
+      sos: t.sos?.deliveryState === 'queued' ? { ...t.sos, deliveryState: 'delivered' } : t.sos,
+      })
+    );
   }
 }
 

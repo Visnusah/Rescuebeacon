@@ -83,7 +83,35 @@ export function formatIsoTime12h(iso: string): string {
   return formatMinutesOfDay12h(d.getHours() * 60 + d.getMinutes());
 }
 
-const MONTHS =['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** ISO → device-local "16:00". Returns "—" for invalid input. */
+export function formatIsoTime24h(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '—';
+  return formatMinutesOfDay24h(d.getHours() * 60 + d.getMinutes());
+}
+
+/** Countdown "HH:MM" (hours may exceed 24 on multi-day segments): 102 → "01:42". */
+export function formatCountdownHM(totalMinutes: number): string {
+  const safe = Math.max(0, Math.floor(totalMinutes));
+  return `${pad2(Math.floor(safe / 60))}:${pad2(safe % 60)}`;
+}
+
+/** Overdue badge "+H:MM": 18 → "+0:18", 65 → "+1:05". */
+export function formatOverdueHM(totalMinutes: number): string {
+  const safe = Math.max(0, Math.floor(totalMinutes));
+  return `+${Math.floor(safe / 60)}:${pad2(safe % 60)}`;
+}
+
+/** Duration "2h 15m" / "45m" / "3h". */
+export function formatDurationShort(totalMinutes: number): string {
+  const safe = Math.max(0, Math.round(totalMinutes));
+  const h = Math.floor(safe / 60);
+  const m = safe % 60;
+  if (h === 0) return `${m}m`;
+  return m === 0 ? `${h}h` : `${h}h ${m}m`;
+}
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 /** ISO → "Nov 14" (device-local date). Returns "—" for invalid input. */
 export function formatShortDate(iso: string): string {

@@ -140,6 +140,20 @@ export function etaOffsetToISO(dayOneMidnight: Date, offsetMinutes: number): str
   return new Date(dayOneMidnight.getTime() + offsetMinutes * 60_000).toISOString();
 }
 
+/**
+ * Leaving later than the planned day-1 departure (08:00) pushes every ETA back by the
+ * same amount, rounded up to 5 min, so a 14:00 start isn't instantly "overdue".
+ * Leaving early never pulls ETAs forward (0).
+ */
+export function computeDepartureShiftMinutes(
+  startDate: Date,
+  plannedDepartureMinutesOfDay: number = PLAN_DEFAULTS.departureMinutesOfDay
+): number {
+  const startMinutes = startDate.getHours() * 60 + startDate.getMinutes();
+  const late = startMinutes - plannedDepartureMinutesOfDay;
+  return late > 0 ? Math.ceil(late / 5) * 5 : 0;
+}
+
 export function buildGroupFromDraft(params: {
   draft: TrekDraft;
   groupId: string;
@@ -176,8 +190,10 @@ export function buildItineraryV1(params: {
   itineraryId: string;
   groupId: string;
   startDate: Date;
+  /** See computeDepartureShiftMinutes; defaults to 0 (ETAs exactly as planned). */
+  departureShiftMinutes?: number;
 }): Itinerary {
-  const { draft, itineraryId, groupId, startDate } = params;
+  const { draft, itineraryId, groupId, startDate, departureShiftMinutes = 0 } = params;
   const dayOne = startOfLocalDay(startDate);
   return {
     id: itineraryId,
@@ -186,7 +202,7 @@ export function buildItineraryV1(params: {
     supersedesVersion: null,
     plannedCheckpoints: draft.plannedStops.map((s) => ({
       checkpointId: s.checkpointId,
-      etaISO: etaOffsetToISO(dayOne, s.etaOffsetMinutes),
+      etaISO: etaOffsetToISO(dayOne, s.etaOffsetMinutes + departureShiftMinutes),
       isOvernightStop: s.isOvernightStop,
     })),
     declaredFitness: draft.declaredFitness,

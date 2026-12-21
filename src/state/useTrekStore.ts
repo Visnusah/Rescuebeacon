@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { createAppError, type AppError } from '@/core/errors/AppError';
+import { err, type Result } from '@/core/result/Result';
 import { buildSuggestedPlan, shiftPlannedStop } from '@/domain/builders/trekPlan.builder';
 import {
   createEmptyTrekDraft,
@@ -11,6 +12,7 @@ import {
   type Route,
   type TrekDraft,
 } from '@/domain/entities';
+import { getTrekProgress } from '@/domain/status/trekStatus';
 import { generateGroupCode, validateMemberName } from '@/domain/validators/trek.validators';
 import { trekRepository } from '@/services/trek';
 
@@ -32,7 +34,30 @@ interface TrekStoreData {
   draft: TrekDraft;
   draftStation: BaseStation | null;
   draftRoutes: Route[];
+  /** Phase 3 demo controls (memory only, never persisted). */
+  demo: TrekDemoControls;
 }
+
+export interface TrekDemoControls {
+  /** Shifts the trek clock so Yellow/Orange can be reached in a few taps. */
+  clockOffsetMinutes: number;
+  /** Pretend there is no signal (queues check-ins, shows the offline banner). */
+  forceOffline: boolean;
+  /** Overrides the device battery % (e.g. 18 to show the low-battery path). */
+  batteryPctOverride: number | null;
+}
+
+/** Context every live-status action needs: the (demo-shifted) clock and connectivity. */
+export interface StatusActionContext {
+  nowMs: number;
+  online: boolean;
+}
+
+const DEFAULT_DEMO: TrekDemoControls = {
+  clockOffsetMinutes: 0,
+  forceOffline: false,
+  batteryPctOverride: null,
+};
 
 interface TrekStoreState extends TrekStoreData {
   hydrate: (userId: string) => Promise<void>;
@@ -57,6 +82,21 @@ interface TrekStoreState extends TrekStoreData {
 
   startTrek: (params: { emergencyContactName: string }) => Promise<boolean>;
   endActiveTrek: () => Promise<boolean>;
+
+  /** Phase 3 live status */
+  sendStatusPing: (ctx: StatusActionContext) => Promise<boolean>;
+  raiseSos: (ctx: StatusActionContext) => Promise<boolean>;
+  cancelSos: () => Promise<boolean>;
+  /** Demo stand-in for a Phase 4 QR check-in at the next checkpoint. */
+  checkInAtNextCheckpoint: (ctx: StatusActionContext) => Promise<boolean>;
+  flushOutbox: () => Promise<void>;
+
+  /** Demo controls */
+  advanceDemoClock: (minutes: number) => void;
+  setDemoNow: (targetMs: number) => void;
+  resetDemoClock: () => void;
+  setDemoOffline: (forceOffline: boolean) => void;
+  setDemoBatteryOverride: (pct: number | null) => void;
 }
 
 function createInitialData(): TrekStoreData {
@@ -70,7 +110,17 @@ function createInitialData(): TrekStoreData {
     draft: createEmptyTrekDraft(generateGroupCode()),
     draftStation: null,
     draftRoutes: [],
+    demo: DEFAULT_DEMO,
   };
+}
+
+/** True while any check-in, OK ping or SOS is still waiting for signal. */
+export function hasQueuedRecords(trek: ActiveTrek): boolean {
+  return (
+    trek.checkIns.some((c) => c.deliveryState === 'queued') ||
+    trek.statusPings.some((p) => p.deliveryState === 'queued') ||
+    trek.sos?.deliveryState === 'queued'
+  );
 }
 
 /** Selector helper: the route currently chosen in the wizard. */
@@ -298,7 +348,85 @@ export const useTrekStore = create<TrekStoreState>((set, get) => ({
       isBusy: false,
       activeTrek: null,
       pastTreks: [res.value, ...state.pastTreks.filter((p) => p.id !== res.value.id)],
+      demo: DEFAULT_DEMO,
     }));
     return true;
   },
+
+  sendStatusPing: ({ nowMs, online }) =>
+    runActiveTrekUpdate((userId) =>
+      trekRepository.sendStatusPing(userId, { online, at: new Date(nowMs) })
+    ),
+
+  raiseSos: ({ nowMs, online }) =>
+    runActiveTrekUpdate((userId, trek) => {
+      const progress = getTrekProgress(trek);
+      return trekRepository.raiseSos(userId, {
+        online,
+        at: new Date(nowMs),
+        fromCheckpointId: progress.lastCompleted?.checkpoint.id ?? null,
+        toCheckpointId: progress.next?.checkpoint.id ?? null,
+      });
+    }),
+
+  cancelSos: () => runActiveTrekUpdate((userId) => trekRepository.cancelSos(userId)),
+
+  checkInAtNextCheckpoint: ({ nowMs, online }) =>
+    runActiveTrekUpdate((userId, trek) => {
+      const next = getTrekProgress(trek).next;
+      if (!next) {
+        return Promise.resolve(
+          err(createAppError('TREK_NOT_ACTIVE', 'Every checkpoint on this plan is already checked in.'))
+        );
+      }
+      return trekRepository.recordCheckIn(userId, {
+        online,
+        at: new Date(nowMs),
+        checkpointId: next.checkpoint.id,
+        membersPresent: trek.group.groupSize,
+      });
+    }),
+
+  flushOutbox: async () => {
+    const { activeTrek } = get();
+    if (!activeTrek || !hasQueuedRecords(activeTrek)) return;
+    const res = await trekRepository.flushOutbox(activeTrek.userId);
+    if (res.ok && res.value) set({ activeTrek: res.value });
+  },
+
+  advanceDemoClock: (minutes) =>
+    set((state) => ({
+      demo: { ...state.demo, clockOffsetMinutes: state.demo.clockOffsetMinutes + minutes },
+    })),
+
+  setDemoNow: (targetMs) =>
+    set((state) => ({
+      demo: {
+        ...state.demo,
+        clockOffsetMinutes: Math.round((targetMs - Date.now()) / 60_000),
+      },
+    })),
+
+  resetDemoClock: () => set((state) => ({ demo: { ...state.demo, clockOffsetMinutes: 0 } })),
+
+  setDemoOffline: (forceOffline) => set((state) => ({ demo: { ...state.demo, forceOffline } })),
+
+  setDemoBatteryOverride: (pct) =>
+    set((state) => ({ demo: { ...state.demo, batteryPctOverride: pct } })),
 }));
+
+/** Shared busy/error handling for repository calls that return the updated active trek. */
+async function runActiveTrekUpdate(
+  call: (userId: string, trek: ActiveTrek) => Promise<Result<ActiveTrek, AppError>>
+): Promise<boolean> {
+  const { activeTrek } = useTrekStore.getState();
+  if (!activeTrek) return false;
+  useTrekStore.setState({ isBusy: true, lastError: null });
+  const res = await call(activeTrek.userId, activeTrek);
+  if (!res.ok) {
+    useTrekStore.setState({ isBusy: false, lastError: res.error });
+    return false;
+  }
+  useTrekStore.setState({ isBusy: false, activeTrek: res.value });
+  return true;
+}
