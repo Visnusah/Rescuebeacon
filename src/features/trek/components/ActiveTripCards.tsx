@@ -328,7 +328,9 @@ export function NextCheckpointCard({
     <GlassCard radius={Radii.xl} padding={20}>
       <View style={styles.rowBetween}>
         <View style={styles.flex}>
-          <Text style={[styles.cardEyebrow, { color: palette.textSecondary }]}>Next checkpoint</Text>
+          <Text style={[styles.cardEyebrow, { color: palette.textSecondary }]}>
+            {status.progress.returning ? 'Turned back · heading to base' : 'Next checkpoint'}
+          </Text>
           <Text style={[styles.cardTitle, { color: palette.textPrimary }]}>
             {next.checkpoint.name} ({formatElevation(next.checkpoint.elevationM)})
           </Text>
@@ -382,7 +384,14 @@ export function GroupSyncRow({
           {size === 1 ? 'Solo' : `${size} hikers`}
         </Text>
         <Text style={[styles.cardSub, { color: palette.textSecondary }]}>
-          {unverified > 0 ? `${unverified} unverified` : 'All verified'}
+          {[
+            unverified > 0 ? `${unverified} unverified` : 'All verified',
+            trek.splits.length > 0
+              ? `${trek.splits.reduce((n, sp) => n + sp.memberIds.length, 0)} split off`
+              : null,
+          ]
+            .filter(Boolean)
+            .join(' · ')}
         </Text>
       </GlassCard>
       <GlassCard radius={Radii.xl} padding={18} style={styles.flex}>

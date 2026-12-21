@@ -36,7 +36,6 @@ export function ActiveTripScreen() {
   const sendStatusPing = useTrekStore((s) => s.sendStatusPing);
   const raiseSos = useTrekStore((s) => s.raiseSos);
   const cancelSos = useTrekStore((s) => s.cancelSos);
-  const checkInAtNextCheckpoint = useTrekStore((s) => s.checkInAtNextCheckpoint);
   const endActiveTrek = useTrekStore((s) => s.endActiveTrek);
   const advanceDemoClock = useTrekStore((s) => s.advanceDemoClock);
   const setDemoNow = useTrekStore((s) => s.setDemoNow);
@@ -154,17 +153,12 @@ export function ActiveTripScreen() {
           forceOffline={demo.forceOffline}
           lowBatterySimulated={demo.batteryPctOverride !== null}
           sosActive={!!trek.sos}
-          busy={isBusy}
           onAdvance={advanceDemoClock}
           onJumpPastEta={(minutesLate) => {
             if (next) setDemoNow(next.etaMs + minutesLate * 60_000);
           }}
           onResetClock={resetDemoClock}
-          onCheckIn={() => {
-            void checkInAtNextCheckpoint(actionContext).then((ok) => {
-              if (ok) void safeHaptics.success();
-            });
-          }}
+          onOpenScanner={() => router.push('/checkpoint-scan')}
           onToggleOffline={() => setDemoOffline(!demo.forceOffline)}
           onToggleLowBattery={() =>
             setDemoBatteryOverride(demo.batteryPctOverride === null ? DEMO_LOW_BATTERY_PCT : null)

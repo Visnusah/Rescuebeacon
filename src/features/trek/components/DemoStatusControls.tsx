@@ -15,12 +15,12 @@ interface DemoStatusControlsProps {
   forceOffline: boolean;
   lowBatterySimulated: boolean;
   sosActive: boolean;
-  busy: boolean;
   onAdvance: (minutes: number) => void;
   /** Jumps the clock to N minutes past the next ETA. */
   onJumpPastEta: (minutesLate: number) => void;
   onResetClock: () => void;
-  onCheckIn: () => void;
+  /** Opens the Phase 4 checkpoint scanner (it has its own demo-QR fallback). */
+  onOpenScanner: () => void;
   onToggleOffline: () => void;
   onToggleLowBattery: () => void;
   onCancelSos: () => void;
@@ -95,9 +95,9 @@ export function DemoStatusControls(props: DemoStatusControlsProps) {
           <View style={styles.chips}>
             {props.nextLabel ? (
               <SelectableChip
-                label={props.busy ? 'Checking in…' : `Check in at ${props.nextLabel}`}
+                label={`Scan ${props.nextLabel}`}
                 selected={false}
-                onPress={props.onCheckIn}
+                onPress={props.onOpenScanner}
               />
             ) : null}
             {props.sosActive ? (
@@ -120,7 +120,7 @@ export function DemoStatusControls(props: DemoStatusControlsProps) {
           </View>
 
           <Text style={[styles.footnote, { color: palette.textMuted }]}>
-            Phase 4 replaces “Check in” with a real checkpoint QR scan.
+            The scanner offers a demo checkpoint QR when the camera isn’t available.
           </Text>
         </View>
       ) : null}

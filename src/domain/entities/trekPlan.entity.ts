@@ -1,5 +1,11 @@
 import type { DeclaredFitness, Group, Itinerary, Route } from './trek.entity';
-import type { TrekCheckIn, TrekSos, TrekStatusPing } from './trekStatus.entity';
+import type {
+  TrekCheckIn,
+  TrekReturnTrip,
+  TrekSos,
+  TrekSplit,
+  TrekStatusPing,
+} from './trekStatus.entity';
 
 /**
  * Phase 2 — "Start a Trek" entities.
@@ -71,6 +77,10 @@ export interface ActiveTrek {
   readonly checkIns: readonly TrekCheckIn[];
   readonly statusPings: readonly TrekStatusPing[];
   readonly sos: TrekSos | null;
+  /** Phase 4: non-null once the group turned back (heading to base). */
+  readonly returnTrip: TrekReturnTrip | null;
+  /** Phase 4: groups that split off at a checkpoint (oldest first). */
+  readonly splits: readonly TrekSplit[];
 }
 
 export type PastTrekStatus = 'closed' | 'returned_early';

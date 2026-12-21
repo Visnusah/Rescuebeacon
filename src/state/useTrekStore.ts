@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { createAppError, type AppError } from '@/core/errors/AppError';
-import { err, type Result } from '@/core/result/Result';
+import type { Result } from '@/core/result/Result';
 import { buildSuggestedPlan, shiftPlannedStop } from '@/domain/builders/trekPlan.builder';
 import {
   createEmptyTrekDraft,
@@ -14,6 +14,7 @@ import {
 } from '@/domain/entities';
 import { getTrekProgress } from '@/domain/status/trekStatus';
 import { generateGroupCode, validateMemberName } from '@/domain/validators/trek.validators';
+import type { CheckInInput } from '@/domain/repositories/trek.repository';
 import { trekRepository } from '@/services/trek';
 
 /** Names used by the "Simulate member joining" demo action (Expo Go has no second phone). */
@@ -46,6 +47,9 @@ export interface TrekDemoControls {
   /** Overrides the device battery % (e.g. 18 to show the low-battery path). */
   batteryPctOverride: number | null;
 }
+
+/** Everything the Scan Result sheet decides; clock + connectivity come from the context. */
+export type CheckInRequest = Omit<CheckInInput, 'online' | 'at'>;
 
 /** Context every live-status action needs: the (demo-shifted) clock and connectivity. */
 export interface StatusActionContext {
@@ -87,8 +91,8 @@ interface TrekStoreState extends TrekStoreData {
   sendStatusPing: (ctx: StatusActionContext) => Promise<boolean>;
   raiseSos: (ctx: StatusActionContext) => Promise<boolean>;
   cancelSos: () => Promise<boolean>;
-  /** Demo stand-in for a Phase 4 QR check-in at the next checkpoint. */
-  checkInAtNextCheckpoint: (ctx: StatusActionContext) => Promise<boolean>;
+  /** Phase 4: send the check-in built on the Scan Result sheet. */
+  submitCheckIn: (input: CheckInRequest, ctx: StatusActionContext) => Promise<boolean>;
   flushOutbox: () => Promise<void>;
 
   /** Demo controls */
@@ -371,21 +375,10 @@ export const useTrekStore = create<TrekStoreState>((set, get) => ({
 
   cancelSos: () => runActiveTrekUpdate((userId) => trekRepository.cancelSos(userId)),
 
-  checkInAtNextCheckpoint: ({ nowMs, online }) =>
-    runActiveTrekUpdate((userId, trek) => {
-      const next = getTrekProgress(trek).next;
-      if (!next) {
-        return Promise.resolve(
-          err(createAppError('TREK_NOT_ACTIVE', 'Every checkpoint on this plan is already checked in.'))
-        );
-      }
-      return trekRepository.recordCheckIn(userId, {
-        online,
-        at: new Date(nowMs),
-        checkpointId: next.checkpoint.id,
-        membersPresent: trek.group.groupSize,
-      });
-    }),
+  submitCheckIn: (input, { nowMs, online }) =>
+    runActiveTrekUpdate((userId) =>
+      trekRepository.recordCheckIn(userId, { ...input, online, at: new Date(nowMs) })
+    ),
 
   flushOutbox: async () => {
     const { activeTrek } = get();

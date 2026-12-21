@@ -24,6 +24,13 @@ import type {
   StartTrekInput,
 } from '@/domain/repositories/trek.repository';
 import {
+  assessHeadcount,
+  estimateReturnEtaMs,
+  reviseItineraryEta,
+  validateSplit,
+} from '@/domain/status/checkpointScan';
+import { getTrekProgress } from '@/domain/status/trekStatus';
+import {
   normalizeStationCode,
   parseRescueBeaconQr,
   validateStationCode,
@@ -75,9 +82,19 @@ function normalizeActiveTrek(trek: ActiveTrek): ActiveTrek {
     ...raw,
     departureShiftMinutes:
       typeof raw.departureShiftMinutes === 'number' ? raw.departureShiftMinutes : 0,
-    checkIns: Array.isArray(raw.checkIns) ? raw.checkIns : [],
     statusPings: Array.isArray(raw.statusPings) ? raw.statusPings : [],
     sos: raw.sos && typeof raw.sos === 'object' ? raw.sos : null,
+    returnTrip: raw.returnTrip && typeof raw.returnTrip === 'object' ? raw.returnTrip : null,
+    splits: Array.isArray(raw.splits) ? raw.splits : [],
+    // Phase 3 demo check-ins predate direction/headcount fields.
+    checkIns: (Array.isArray(raw.checkIns) ? raw.checkIns : []).map((c) => ({
+      ...c,
+      membersDeclared: typeof c.membersDeclared === 'number' ? c.membersDeclared : c.membersPresent,
+      allPresent: typeof c.allPresent === 'boolean' ? c.allPresent : true,
+      direction: c.direction ?? 'continue',
+      batteryPct: typeof c.batteryPct === 'number' ? c.batteryPct : null,
+      itineraryVersion: typeof c.itineraryVersion === 'number' ? c.itineraryVersion : 1,
+    })),
   };
 }
 
@@ -233,6 +250,8 @@ class DemoTrekService implements ITrekRepository {
       checkIns: [],
       statusPings: [],
       sos: null,
+      returnTrip: null,
+      splits: [],
     };
 
     try {
@@ -297,20 +316,95 @@ class DemoTrekService implements ITrekRepository {
 
   async recordCheckIn(userId: string, input: CheckInInput): Promise<Result<ActiveTrek, AppError>> {
     return this.updateActiveTrek(userId, (trek) => {
-      const planned = trek.itinerary.plannedCheckpoints.some(
-        (p) => p.checkpointId === input.checkpointId
-      );
-      if (!planned) {
-        return err(createAppError('TREK_QR_INVALID', 'That checkpoint is not on your plan.'));
+      const invalid = (message: string) => err(createAppError('TREK_CHECKIN_INVALID', message));
+      const at = input.at ?? new Date();
+      const atMs = at.getTime();
+      const direction = input.direction ?? 'continue';
+
+      const stop = getTrekProgress(trek).stops.find((s) => s.checkpoint.id === input.checkpointId);
+      if (!stop) return invalid('That checkpoint is not on your plan.');
+      if (stop.checkIn) return invalid(`${stop.label} is already checked in.`);
+      if (trek.returnTrip) return invalid('Your group is turning back. Scan the base station QR.');
+
+      const declared = trek.group.groupSize;
+      const headcount = assessHeadcount(Math.round(input.membersPresent), declared);
+      if (!headcount.canSend) return invalid(headcount.hint);
+
+      // Optional plan v2.
+      let itinerary = trek.itinerary;
+      if (input.etaRevision) {
+        const revision = reviseItineraryEta({
+          itinerary,
+          checkpointId: input.etaRevision.checkpointId,
+          deltaMinutes: input.etaRevision.deltaMinutes,
+          nowMs: atMs,
+          revisionId: createId('itn'),
+        });
+        if (!revision.ok) return invalid(revision.message);
+        itinerary = revision.itinerary;
       }
+
+      // Optional split: Group 2 turns back without this phone.
+      let group = {
+        ...trek.group,
+        itineraryVersion: itinerary.version,
+        members: trek.group.members.map((m) =>
+          headcount.allPresent ? { ...m, verifiedAtLastScan: true } : m
+        ),
+      };
+      let splits = trek.splits;
+      if (direction === 'split') {
+        const ids = input.splitMemberIds ?? [];
+        const scanner = trek.group.members.find((m) => m.role === 'leader')?.id ?? null;
+        const splitError = validateSplit(trek.group.members, ids, scanner);
+        if (splitError) return invalid(splitError);
+        const leaving = group.members.filter((m) => ids.includes(m.id));
+        const staying = group.members.filter((m) => !ids.includes(m.id));
+        group = { ...group, members: staying, groupSize: staying.length };
+        splits = [
+          ...splits,
+          {
+            id: createId('split'),
+            childGroupId: createId('grp'),
+            atCheckpointId: input.checkpointId,
+            createdAt: at.toISOString(),
+            memberIds: leaving.map((m) => m.id),
+            memberNames: leaving.map((m) => m.name),
+            hasScannerPhone: leaving.some((m) => m.hasApp),
+          },
+        ];
+      }
+
       const checkIn: TrekCheckIn = {
         id: createId('ci'),
         checkpointId: input.checkpointId,
-        timestamp: (input.at ?? new Date()).toISOString(),
-        membersPresent: Math.max(1, Math.round(input.membersPresent)),
+        timestamp: at.toISOString(),
+        membersPresent: Math.round(input.membersPresent),
+        membersDeclared: declared,
+        allPresent: headcount.allPresent,
+        direction,
+        batteryPct: input.batteryPct ?? null,
+        itineraryVersion: itinerary.version,
         deliveryState: deliveryStateFor(input.online),
       };
-      return ok({ ...trek, checkIns: [...trek.checkIns, checkIn] });
+
+      const returnTrip =
+        direction === 'turn_back'
+          ? {
+              fromCheckpointId: input.checkpointId,
+              departedAt: at.toISOString(),
+              etaISO: new Date(estimateReturnEtaMs(trek, input.checkpointId, atMs)).toISOString(),
+            }
+          : trek.returnTrip;
+
+      return ok({
+        ...trek,
+        itinerary,
+        group,
+        splits,
+        returnTrip,
+        checkIns: [...trek.checkIns, checkIn],
+      });
     });
   }
 

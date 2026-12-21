@@ -6,13 +6,44 @@ import type { DeliveryState, EscalationLevel } from './trek.entity';
  * "Queued" (offline) vs "Delivered" honestly, per item.
  */
 
-/** A checkpoint check-in. Phase 4 (QR scan + headcount sheet) creates these for real. */
+/** What the group does after a checkpoint (Scan Result sheet → "Next direction"). */
+export type CheckInDirection = 'continue' | 'turn_back' | 'split';
+
+/** A checkpoint check-in, created by the Phase 4 scan → headcount → send flow. */
 export interface TrekCheckIn {
   readonly id: string;
   readonly checkpointId: string;
   readonly timestamp: string;
+  /** Hikers physically at the checkpoint when scanned. */
   readonly membersPresent: number;
+  /** Group size the scanner expected (after any earlier split). */
+  readonly membersDeclared: number;
+  readonly allPresent: boolean;
+  readonly direction: CheckInDirection;
+  /** Scanner phone battery at check-in (null = unknown). */
+  readonly batteryPct: number | null;
+  /** Itinerary version in force after this check-in (v2+ if the ETA was edited). */
+  readonly itineraryVersion: number;
   readonly deliveryState: DeliveryState;
+}
+
+/** Set when the group turns back at a checkpoint: the next target becomes the base. */
+export interface TrekReturnTrip {
+  readonly fromCheckpointId: string;
+  readonly departedAt: string;
+  readonly etaISO: string;
+}
+
+/** A child group that split off at a checkpoint and is turning back without this phone. */
+export interface TrekSplit {
+  readonly id: string;
+  readonly childGroupId: string;
+  readonly atCheckpointId: string;
+  readonly createdAt: string;
+  readonly memberIds: readonly string[];
+  readonly memberNames: readonly string[];
+  /** True if someone in the child group has the app (can scan on their own). */
+  readonly hasScannerPhone: boolean;
 }
 
 /** "I'm OK — send status" ping, used when the group is late (Orange). */

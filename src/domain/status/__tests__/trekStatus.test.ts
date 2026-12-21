@@ -93,6 +93,8 @@ function makeTrek(overrides: Partial<ActiveTrek> = {}): ActiveTrek {
     checkIns: [],
     statusPings: [],
     sos: null,
+    returnTrip: null,
+    splits: [],
     ...overrides,
   };
 }
@@ -102,6 +104,11 @@ const checkInAtA = {
   checkpointId: 'cp_a',
   timestamp: iso(230),
   membersPresent: 3,
+  membersDeclared: 3,
+  allPresent: true,
+  direction: 'continue' as const,
+  batteryPct: 80,
+  itineraryVersion: 1,
   deliveryState: 'delivered' as const,
 };
 

@@ -29,13 +29,12 @@ const SIDE_TAB_ORDER = ['index', 'group', 'activity', 'profile'] as const;
 
 /**
  * Binds the presentational FloatingTabBar to expo-router tab state + trek state.
- * Center button: "Start trek" (no active trek) → Start-a-Trek wizard; "Scan" (active) → Scan tab.
+ * Center button: "Start trek" (no active trek) → Start-a-Trek wizard; "Scan" (active) → full-screen checkpoint scanner.
  */
 export function AppTabBar({ state, emitter, navigateToTab }: TabBarRenderProps) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const hasActiveTrek = useTrekStore((s) => s.activeTrek !== null);
-  const scanRoute = state.routes.find((r) => r.name === 'scan');
 
   const items: FloatingTabItem[] = SIDE_TAB_ORDER.flatMap((name) => {
     const index = state.routes.findIndex((r) => r.name === name);
@@ -68,9 +67,7 @@ export function AppTabBar({ state, emitter, navigateToTab }: TabBarRenderProps) 
         label: 'Scan',
         Icon: ScanQrCode,
         accessibilityHint: 'Opens checkpoint scanning',
-        onPress: () => {
-          if (scanRoute) navigateToTab(scanRoute.key);
-        },
+        onPress: () => router.push('/checkpoint-scan'),
       }
     : {
         label: 'Start trek',

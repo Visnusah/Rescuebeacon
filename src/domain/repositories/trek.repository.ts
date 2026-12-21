@@ -2,6 +2,7 @@ import type { AppError } from '@/core/errors/AppError';
 import type { Result } from '@/core/result/Result';
 import type {
   ActiveTrek,
+  CheckInDirection,
   BaseStation,
   PastTrekSummary,
   Route,
@@ -38,7 +39,10 @@ export interface ITrekRepository {
   endActiveTrek(userId: string): Promise<Result<PastTrekSummary, AppError>>;
 
   // ── Phase 3: live status ────────────────────────────────────────────────
-  /** Records a checkpoint check-in (Phase 4 calls this after a QR scan + headcount). */
+  /**
+   * Records a checkpoint check-in after a QR scan + headcount (Phase 4). Atomic: the
+   * check-in, an optional plan v2, a split and a turn-back are saved together or not at all.
+   */
   recordCheckIn(userId: string, input: CheckInInput): Promise<Result<ActiveTrek, AppError>>;
   /** "I'm OK — send status" while late. */
   sendStatusPing(userId: string, input: DeliveryInput): Promise<Result<ActiveTrek, AppError>>;
@@ -60,6 +64,13 @@ export interface DeliveryInput {
 export interface CheckInInput extends DeliveryInput {
   readonly checkpointId: string;
   readonly membersPresent: number;
+  /** Defaults to 'continue'. */
+  readonly direction?: CheckInDirection;
+  readonly batteryPct?: number | null;
+  /** "Edit next ETA (creates plan v2)": shift the next stop (and later ones). */
+  readonly etaRevision?: { readonly checkpointId: string; readonly deltaMinutes: number } | null;
+  /** direction 'split': member ids moving to Group 2 (turning back). */
+  readonly splitMemberIds?: readonly string[];
 }
 
 export interface RaiseSosInput extends DeliveryInput {

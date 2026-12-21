@@ -50,6 +50,8 @@ export interface TrekProgress {
   readonly lastCompleted: TrekStop | null;
   readonly next: TrekStop | null;
   readonly completedCount: number;
+  /** True after a turn-back: `next` is the base station. */
+  readonly returning: boolean;
   /** When the current segment began: last check-in, else trek start. */
   readonly segmentStartMs: number;
 }
@@ -122,13 +124,36 @@ export function getTrekProgress(trek: ActiveTrek): TrekProgress {
 
   const lastCompleted = lastIndex >= 0 ? stops[lastIndex] : null;
   const base = trek.route.checkpoints.find((c) => c.order === 0) ?? null;
+  const completedCount = stops.filter((s) => s.checkIn).length;
+
+  // Phase 4 turn-back: the next target is the base, timed by the return-trip ETA.
+  if (trek.returnTrip && base) {
+    const etaMs = toMs(trek.returnTrip.etaISO);
+    return {
+      base,
+      stops,
+      lastCompleted,
+      next: {
+        checkpoint: base,
+        label: 'Base',
+        etaISO: trek.returnTrip.etaISO,
+        etaMs,
+        isOvernightStop: false,
+        checkIn: null,
+      },
+      completedCount,
+      returning: true,
+      segmentStartMs: toMs(trek.returnTrip.departedAt),
+    };
+  }
 
   return {
     base,
     stops,
     lastCompleted,
     next: stops[lastIndex + 1] ?? null,
-    completedCount: stops.filter((s) => s.checkIn).length,
+    completedCount,
+    returning: false,
     segmentStartMs: lastCompleted?.checkIn
       ? toMs(lastCompleted.checkIn.timestamp)
       : toMs(trek.startedAt),
@@ -145,11 +170,12 @@ export function describeSegment(
     ? progress.stops.find((s) => s.checkpoint.id === fromCheckpointId)
     : null;
   const to = toCheckpointId ? progress.stops.find((s) => s.checkpoint.id === toCheckpointId) : null;
+  const toIsBase = !!toCheckpointId && toCheckpointId === progress.base?.id;
   return {
     fromLabel: from?.label ?? 'Base',
     fromName: from?.checkpoint.name ?? progress.base?.name ?? 'Base station',
-    toLabel: to?.label ?? null,
-    toName: to?.checkpoint.name ?? null,
+    toLabel: to?.label ?? (toIsBase ? 'Base' : null),
+    toName: to?.checkpoint.name ?? (toIsBase ? (progress.base?.name ?? 'Base station') : null),
   };
 }
 

@@ -4,7 +4,7 @@ import { AppTabBar } from '@/features/navigation/AppTabBar';
 
 /**
  * Floating tab shell: Trip · Group · [Start trek / Scan] · Activity · Profile.
- * `scan` is reached via the elevated center button rather than a side tab.
+ * The center button opens the full-screen checkpoint scanner (`/checkpoint-scan`).
  */
 export default function TabsLayout() {
   return (
@@ -14,7 +14,6 @@ export default function TabsLayout() {
     >
       <Tabs.Screen name="index" options={{ title: 'Trip' }} />
       <Tabs.Screen name="group" options={{ title: 'Group' }} />
-      <Tabs.Screen name="scan" options={{ title: 'Scan' }} />
       <Tabs.Screen name="activity" options={{ title: 'Activity' }} />
       <Tabs.Screen name="profile" options={{ title: 'Profile' }} />
     </Tabs>

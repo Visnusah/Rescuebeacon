@@ -9,7 +9,6 @@ import { SafeWidget } from '@/core/errors/SafeWidget';
 import { useAppTheme } from '@/core/theme/ThemeContext';
 import { Fonts, Radii } from '@/core/theme/tokens';
 import { formatIsoTime12h, formatShortDate } from '@/domain/formatters/trekTime.formatters';
-import { getPlannableCheckpoints } from '@/domain/validators/trek.validators';
 import { useTrekStore } from '@/state/useTrekStore';
 
 /**
@@ -113,55 +112,6 @@ export function GroupTabScreen() {
             'Per-member last-seen checkpoint',
             'Headcount verification at scans',
             'Split group with its own plan version',
-          ]}
-        />
-      </SafeWidget>
-    </TabScreenScaffold>
-  );
-}
-
-// ───────────────────────── Scan (Phase 4) ─────────────────────────
-
-export function ScanTabScreen() {
-  const { palette } = useAppTheme();
-  const trek = useTrekStore((s) => s.activeTrek);
-  const next = trek ? getPlannableCheckpoints(trek.route)[0] : undefined;
-  const nextEta =
-    trek && next
-      ? trek.itinerary.plannedCheckpoints.find((p) => p.checkpointId === next.id)
-      : undefined;
-
-  return (
-    <TabScreenScaffold eyebrow="Checkpoint check-in" title="Scan">
-      {trek && next ? (
-        <SafeWidget name="ScanNextCheckpoint">
-          <GlassCard padding={20}>
-            <Text style={[styles.label, { color: palette.textSecondary }]}>Next checkpoint</Text>
-            <Text style={[styles.cardTitle, { color: palette.textPrimary }]}>
-              CP A · {next.name}
-            </Text>
-            {nextEta ? (
-              <Text style={[styles.code, { color: palette.accent }]}>
-                ETA {formatIsoTime12h(nextEta.etaISO)}
-              </Text>
-            ) : null}
-            <Text style={[styles.body, { color: palette.textMuted }]}>
-              QR payload · {next.qrCodePayload}
-            </Text>
-          </GlassCard>
-        </SafeWidget>
-      ) : (
-        <NoTrekCard message="Start a trek first — checkpoint scans are linked to your itinerary." />
-      )}
-      <SafeWidget name="ScanPhasePreview">
-        <PhasePreviewCard
-          phase={4}
-          title="Checkpoint scanning"
-          body="Scan the QR at each teahouse checkpoint to log your group’s progress, even offline."
-          bullets={[
-            'Camera scanner with demo fallback (already built for the base QR)',
-            'Check-in sheet: continue, return, or split',
-            'Itinerary amendments only at verified checkpoints',
           ]}
         />
       </SafeWidget>

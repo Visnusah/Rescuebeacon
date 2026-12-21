@@ -28,6 +28,7 @@ export default function AppGroupLayout() {
       <Stack.Screen name="(tabs)" options={{ animation: 'fade' }} />
       <Stack.Screen name="start-trek" options={{ gestureEnabled: false }} />
       <Stack.Screen name="trek-status" options={{ presentation: 'modal' }} />
+      <Stack.Screen name="checkpoint-scan" options={{ presentation: 'fullScreenModal', gestureEnabled: false }} />
       <Stack.Screen name="component-kit" />
     </Stack>
   );
