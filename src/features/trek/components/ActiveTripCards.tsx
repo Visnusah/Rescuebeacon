@@ -1,13 +1,13 @@
-import { BatteryLow, ChevronRight, CloudUpload, Siren, ThumbsUp } from 'lucide-react-native';
+import { ChevronRight, CloudUpload, Siren, ThumbsUp } from 'lucide-react-native';
 import React, { type ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { OfflineBanner } from '@/components/feedback/OfflineBanner';
+import { SyncStatusCard } from '@/components/feedback/SystemStateCards';
 import { StatusPill } from '@/components/feedback/StatusPill';
 import { GlassButton } from '@/components/inputs/GlassButton';
 import { GlassCard } from '@/components/layout/GlassCard';
 import { StatusRing } from '@/components/status/StatusRing';
 import { useAppTheme } from '@/core/theme/ThemeContext';
-import { EscalationColors, Fonts, Radii, TouchTargets } from '@/core/theme/tokens';
+import { EscalationColors, EscalationInkLight, Fonts, Radii, TouchTargets } from '@/core/theme/tokens';
 import type { ActiveTrek, EscalationLevel } from '@/domain/entities';
 import {
   formatCountdownHM,
@@ -15,16 +15,19 @@ import {
   formatIsoTime24h,
   formatOverdueHM,
 } from '@/domain/formatters/trekTime.formatters';
+import { describeSyncState, type OutboxSummary } from '@/domain/status/systemStates';
 import {
-  ESCALATION_RULES,
   formatSegmentLabel,
   type TrekProgress,
   type TrekStatusSnapshot,
 } from '@/domain/status/trekStatus';
 
-/** Ring + accent colour per escalation level (status colours only ever mean status). */
-export function levelColor(level: EscalationLevel): string {
-  return EscalationColors[level].solid;
+/**
+ * Ring / glyph colour per escalation level (status colours only ever mean status),
+ * darkened on light surfaces for contrast.
+ */
+export function levelColor(level: EscalationLevel, mode: 'dark' | 'light' = 'dark'): string {
+  return mode === 'light' ? EscalationInkLight[level] : EscalationColors[level].solid;
 }
 
 /** Tappable status pill (header accessory) — opens the escalation ladder. */
@@ -51,34 +54,34 @@ export function StatusPillButton({
 
 // ─── Signal banners ─────────────────────────────────────────────────────────
 
+/**
+ * Phase 6: offline / queued / low-battery state, shared copy from `describeSyncState`
+ * (same card as the Activity tab). Renders nothing when all is well.
+ */
 export function SignalBanners({
   online,
   batteryPct,
+  outbox,
+  onRetry,
+  retrying,
 }: {
   online: boolean;
   batteryPct: number | null;
+  outbox: OutboxSummary;
+  onRetry: () => void;
+  retrying: boolean;
 }) {
-  const { palette } = useAppTheme();
-  const lowBattery = batteryPct !== null && batteryPct <= ESCALATION_RULES.lowBatteryPct;
-  if (online && !lowBattery) return null;
+  const copy = describeSyncState({ online, outbox, batteryPct });
+  if (!copy) return null;
   return (
-    <View style={styles.bannerStack}>
-      {!online ? (
-        <OfflineBanner title="Offline mode" message="Check-ins queue until signal returns." />
-      ) : null}
-      {lowBattery ? (
-        <GlassCard radius={Radii.lg} padding={14}>
-          <View style={styles.bannerRow}>
-            <View style={[styles.bannerIcon, { backgroundColor: palette.accentSoft }]}>
-              <BatteryLow size={18} color={palette.accent} />
-            </View>
-            <Text style={[styles.bannerText, { color: palette.textPrimary }]}>
-              Low battery ({batteryPct}%) · Conserve power between scans.
-            </Text>
-          </View>
-        </GlassCard>
-      ) : null}
-    </View>
+    <SyncStatusCard
+      title={copy.title}
+      body={copy.body}
+      offline={copy.offline}
+      batteryBadge={copy.batteryBadge}
+      onRetry={copy.showRetry ? onRetry : undefined}
+      retrying={retrying}
+    />
   );
 }
 
@@ -208,7 +211,7 @@ export function StatusHeroCard({
   const { palette } = useAppTheme();
   const { level, progress } = status;
   const next = progress.next;
-  const color = levelColor(level);
+  const color = levelColor(level, palette.mode);
   const message = heroMessage(status);
   const isRed = level === 'red';
 
@@ -444,7 +447,7 @@ export function SosPillButton({ onPress, label = 'SOS' }: { onPress: () => void;
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={label}
-      accessibilityHint={label === 'SOS' ? 'Asks you to confirm before raising an SOS' : undefined}
+      accessibilityHint="Opens the SOS hold-and-confirm screen"
       style={({ pressed }) => [
         styles.sosPill,
         {
@@ -454,7 +457,7 @@ export function SosPillButton({ onPress, label = 'SOS' }: { onPress: () => void;
         },
       ]}
     >
-      <Text style={[styles.sosMark, { color: EscalationColors.red.solid }]}>SOS</Text>
+      <Text style={[styles.sosMark, { color: levelColor('red', palette.mode) }]}>SOS</Text>
       <Text style={[styles.sosLabel, { color: palette.textPrimary }]}>{label}</Text>
     </Pressable>
   );
@@ -479,16 +482,6 @@ export function LinkRow({ label, onPress }: { label: string; onPress: () => void
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   pillTap: { paddingTop: 22 },
-  bannerStack: { gap: 10 },
-  bannerRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  bannerIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  bannerText: { flex: 1, fontSize: 14, lineHeight: 19, fontWeight: '500' },
   heroBody: { alignItems: 'center', gap: 22 },
   ringTop: { fontSize: 15, fontWeight: '500', textAlign: 'center' },
   ringBig: {

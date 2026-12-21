@@ -71,7 +71,7 @@ export function TripHomeScreen() {
       )}
 
       <SafeWidget name="PastTrekList">
-        <PastTrekList treks={pastTreks} />
+        <PastTrekList treks={pastTreks} onStartTrek={() => router.push('/start-trek')} />
       </SafeWidget>
 
       {!loading ? (

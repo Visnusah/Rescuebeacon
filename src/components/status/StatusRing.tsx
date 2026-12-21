@@ -43,7 +43,7 @@ export function StatusRing({
           cx={size / 2}
           cy={size / 2}
           r={radius}
-          stroke={palette.borderSubtle}
+          stroke={palette.mode === 'light' ? palette.borderStrong : palette.borderSubtle}
           strokeWidth={strokeWidth}
           fill="none"
         />

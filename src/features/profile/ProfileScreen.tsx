@@ -1,39 +1,62 @@
 import { useRouter } from 'expo-router';
-import { Layers, LogOut, Moon, RotateCcw, ShieldCheck, Sun } from 'lucide-react-native';
-import React from 'react';
-import { Pressable, StyleSheet, Switch, Text, View } from 'react-native';
+import { CircleCheck, Layers, LogOut, RotateCcw } from 'lucide-react-native';
+import React, { useState } from 'react';
+import { Alert, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 import { GlassButton } from '@/components/inputs/GlassButton';
 import { GlassCard } from '@/components/layout/GlassCard';
 import { TabScreenScaffold } from '@/components/layout/TabScreenScaffold';
 import { SafeWidget } from '@/core/errors/SafeWidget';
 import { safeHaptics } from '@/core/platform/haptics';
 import { useAppTheme } from '@/core/theme/ThemeContext';
-import { TouchTargets } from '@/core/theme/tokens';
-import { ALTITUDE_EXPERIENCE_OPTIONS } from '@/domain/entities';
-import { PhasePreviewCard } from '@/features/shell/PreviewTabScreens';
+import { Radii, TouchTargets, type ThemeMode } from '@/core/theme/tokens';
+import { memberInitials } from '@/domain/status/trekGroup';
+import {
+  formatBloodType,
+  formatEmergencyContact,
+  profileSubtitle,
+} from '@/domain/validators/profile.validators';
 import { useAuthStore } from '@/state/useAuthStore';
 import { useTrekStore } from '@/state/useTrekStore';
+import { EditSafetyProfileSheet } from './EditSafetyProfileSheet';
 
-/**
- * Profile tab (Phase 6 preview). Hosts the Phase 1 account controls that previously
- * lived on the temporary authenticated home screen.
- */
+const MODE_OPTIONS: readonly { id: ThemeMode; label: string }[] = [
+  { id: 'dark', label: 'Dark' },
+  { id: 'light', label: 'Light' },
+  { id: 'system', label: 'Auto' },
+];
+
+/** Phase 6 — Profile & Settings. */
 export function ProfileScreen() {
   const router = useRouter();
-  const { palette, resolvedMode, setMode, highContrast, setHighContrast } = useAppTheme();
+  const { palette } = useAppTheme();
   const user = useAuthStore((s) => s.user);
+  const isAuthBusy = useAuthStore((s) => s.isBusy);
   const signOut = useAuthStore((s) => s.signOut);
   const replayOnboarding = useAuthStore((s) => s.replayOnboarding);
+  const updateSafetyProfile = useAuthStore((s) => s.updateSafetyProfile);
+  const activeTrek = useTrekStore((s) => s.activeTrek);
   const resetTrekStore = useTrekStore((s) => s.reset);
+  const [editing, setEditing] = useState(false);
 
-  const altitudeLabel =
-    ALTITUDE_EXPERIENCE_OPTIONS.find((opt) => opt.id === user?.safetyProfile?.altitudeExperience)
-      ?.label ?? 'Not set';
-
-  const handleSignOut = async () => {
+  const doSignOut = async () => {
     await signOut();
     resetTrekStore();
     router.replace('/(auth)/login');
+  };
+
+  const confirmSignOut = () => {
+    if (!activeTrek) {
+      void doSignOut();
+      return;
+    }
+    Alert.alert(
+      'Sign out during a trek?',
+      'Your active trek stays saved on this phone, but nothing is scanned or sent until you sign back in.',
+      [
+        { text: 'Stay signed in', style: 'cancel' },
+        { text: 'Sign out', style: 'destructive', onPress: () => void doSignOut() },
+      ]
+    );
   };
 
   const handleReplayOnboarding = async () => {
@@ -43,174 +66,326 @@ export function ProfileScreen() {
     router.replace('/(auth)/onboarding');
   };
 
-  return (
-    <TabScreenScaffold
-      eyebrow={user?.email ?? 'Signed in'}
-      title="Profile"
-      rightAccessory={
-        <Pressable
-          onPress={() => {
-            void safeHaptics.tap();
-            setMode(resolvedMode === 'dark' ? 'light' : 'dark');
-          }}
-          accessibilityRole="button"
-          accessibilityLabel="Toggle dark or light theme"
-          style={[
-            styles.themeButton,
-            { backgroundColor: palette.surfaceGlass, borderColor: palette.borderSubtle },
-          ]}
-        >
-          {resolvedMode === 'dark' ? (
-            <Sun size={18} color={palette.textPrimary} />
-          ) : (
-            <Moon size={18} color={palette.textPrimary} />
-          )}
-        </Pressable>
-      }
-    >
-      <SafeWidget name="SafetyProfileSummary">
-        <GlassCard padding={20}>
-          <View style={styles.sectionHeader}>
-            <ShieldCheck size={18} color={palette.accent} />
-            <Text style={[styles.sectionTitle, { color: palette.textPrimary }]}>
-              Safety profile
-            </Text>
-          </View>
-          <MetaRow label="Traveler" value={user?.fullName ?? '—'} />
-          <MetaRow label="Phone" value={user?.safetyProfile?.phone ?? 'Not set'} />
-          <MetaRow
-            label="Emergency contact"
-            value={user?.safetyProfile?.emergencyContact.nameAndRelation ?? 'Not set'}
-          />
-          <MetaRow label="Altitude experience" value={altitudeLabel} />
-          <MetaRow
-            label="Ward log sharing"
-            value={user?.privacyConsent?.shareCheckpointLogsWithWard ? 'Enabled' : 'Off'}
-          />
-        </GlassCard>
-      </SafeWidget>
+  const profile = user?.safetyProfile ?? null;
 
-      <SafeWidget name="TrailAccessibilityControls">
-        <GlassCard padding={18}>
-          <View style={styles.switchRow}>
-            <View style={styles.switchText}>
-              <Text style={[styles.switchTitle, { color: palette.textPrimary }]}>
-                Glove & high-contrast targets
-              </Text>
-              <Text style={[styles.switchSub, { color: palette.textSecondary }]}>
-                Enlarges buttons to 60pt and sharpens glass borders
+  return (
+    <>
+      <TabScreenScaffold title="Profile">
+        <SafeWidget name="ProfileHeader">
+          <View
+            style={styles.identity}
+            accessible
+            accessibilityLabel={`${user?.fullName ?? 'Traveler'}, ${
+              user ? profileSubtitle(user, activeTrek) : ''
+            }`}
+          >
+            <View style={[styles.avatar, { backgroundColor: palette.accent }]}>
+              <Text style={[styles.avatarText, { color: palette.accentText }]}>
+                {memberInitials(user?.fullName ?? '')}
               </Text>
             </View>
-            <Switch
-              value={highContrast}
-              onValueChange={setHighContrast}
-              trackColor={{ false: palette.borderStrong, true: palette.accent }}
-            />
+            <View style={styles.flex}>
+              <Text style={[styles.name, { color: palette.textPrimary }]} numberOfLines={1}>
+                {user?.fullName ?? 'Traveler'}
+              </Text>
+              <Text style={[styles.sub, { color: palette.textSecondary }]} numberOfLines={1}>
+                {user ? profileSubtitle(user, activeTrek) : 'Signed in'}
+              </Text>
+            </View>
           </View>
-        </GlassCard>
-      </SafeWidget>
+        </SafeWidget>
 
-      <View style={styles.buttons}>
-        <GlassButton
-          label="Phase 0 component kit"
-          variant="secondary"
-          onPress={() => router.push('/component-kit')}
-          leftIcon={<Layers size={17} color={palette.textPrimary} />}
-        />
-        <GlassButton
-          label="Replay splash & onboarding"
-          variant="secondary"
-          onPress={handleReplayOnboarding}
-          leftIcon={<RotateCcw size={17} color={palette.textPrimary} />}
-        />
+        <SafeWidget name="SafetyProfileCard">
+          <GlassCard radius={Radii.xl} padding={22}>
+            <View style={styles.cardHeader}>
+              <Text style={[styles.cardTitle, { color: palette.textPrimary }]}>
+                Safety profile
+              </Text>
+              <SmallPill label="Edit" onPress={() => setEditing(true)} />
+            </View>
+            <InfoRow label="Emergency contact" value={formatEmergencyContact(profile)} first />
+            <InfoRow label="Blood type" value={formatBloodType(profile?.bloodType)} />
+            <InfoRow label="Medical notes" value={profile?.medicalNotes ?? 'None'} />
+          </GlassCard>
+        </SafeWidget>
+
+        <SafeWidget name="DisplayTrailMode">
+          <DisplaySettingsCard />
+        </SafeWidget>
+
+        <SafeWidget name="OfflineRouteData">
+          <GlassCard radius={Radii.xl} padding={22}>
+            <View style={styles.cacheRow} accessible>
+              <View style={styles.flex}>
+                <Text style={[styles.rowTitle, { color: palette.textPrimary }]}>
+                  Offline route data
+                </Text>
+                <Text style={[styles.rowSub, { color: palette.textSecondary }]}>
+                  {activeTrek
+                    ? `${activeTrek.route.name} · saved on this phone`
+                    : 'Demo routes & base stations · saved on this phone'}
+                </Text>
+              </View>
+              <CircleCheck size={28} color={palette.accent} />
+            </View>
+          </GlassCard>
+        </SafeWidget>
+
         <GlassButton
           label="Sign out"
           variant="secondary"
-          onPress={handleSignOut}
-          leftIcon={<LogOut size={17} color={palette.textPrimary} />}
+          onPress={confirmSignOut}
+          leftIcon={<LogOut size={20} color={palette.textPrimary} />}
         />
-      </View>
 
-      <SafeWidget name="ProfilePhasePreview">
-        <PhasePreviewCard
-          phase={6}
-          title="Profile & settings"
-          body="Edit your safety profile, manage consent, and tune offline & battery behaviour."
-          bullets={['Editable medical notes & blood type', 'Consent history', 'Offline & error states']}
-        />
-      </SafeWidget>
-    </TabScreenScaffold>
+        <View style={styles.devTools}>
+          <Text style={[styles.devLabel, { color: palette.textMuted }]}>Demo tools</Text>
+          <GlassButton
+            label="Component kit"
+            variant="ghost"
+            onPress={() => router.push('/component-kit')}
+            leftIcon={<Layers size={18} color={palette.textSecondary} />}
+          />
+          <GlassButton
+            label="Replay splash & onboarding"
+            variant="ghost"
+            onPress={() => void handleReplayOnboarding()}
+            leftIcon={<RotateCcw size={18} color={palette.textSecondary} />}
+          />
+        </View>
+      </TabScreenScaffold>
+
+      {editing ? (
+        <SafeWidget name="EditSafetyProfileSheet">
+          <EditSafetyProfileSheet
+            profile={profile}
+            busy={isAuthBusy}
+            onClose={() => setEditing(false)}
+            onSave={async (input) => {
+              const message = await updateSafetyProfile(input);
+              if (!message) void safeHaptics.success();
+              return message;
+            }}
+          />
+        </SafeWidget>
+      ) : null}
+    </>
   );
 }
 
-function MetaRow({ label, value }: { label: string; value: string }) {
-  const { palette } = useAppTheme();
+function DisplaySettingsCard() {
+  const {
+    palette,
+    mode,
+    setMode,
+    highContrast,
+    setHighContrast,
+    reduceMotionSetting,
+    systemReduceMotion,
+    setReduceMotion,
+  } = useAppTheme();
+
   return (
-    <View style={[styles.metaRow, { borderBottomColor: palette.borderSubtle }]}>
-      <Text style={[styles.metaLabel, { color: palette.textSecondary }]}>{label}</Text>
-      <Text style={[styles.metaValue, { color: palette.textPrimary }]} numberOfLines={1}>
-        {value}
-      </Text>
+    <GlassCard radius={Radii.xl} padding={22}>
+      <Text style={[styles.cardTitle, { color: palette.textPrimary }]}>Display & trail mode</Text>
+
+      <View
+        style={[styles.segment, { backgroundColor: palette.surfaceInput }]}
+        accessibilityRole="radiogroup"
+        accessibilityLabel="Theme"
+      >
+        {MODE_OPTIONS.map((opt) => {
+          const active = mode === opt.id;
+          return (
+            <Pressable
+              key={opt.id}
+              onPress={() => {
+                void safeHaptics.tap();
+                setMode(opt.id);
+              }}
+              accessibilityRole="radio"
+              accessibilityState={{ checked: active }}
+              accessibilityLabel={opt.id === 'system' ? 'Auto, follow the phone' : opt.label}
+              style={[
+                styles.segmentItem,
+                {
+                  minHeight: highContrast ? TouchTargets.gloveMinHeight : TouchTargets.minHeight,
+                  backgroundColor: active ? palette.accent : 'transparent',
+                },
+              ]}
+            >
+              <Text
+                style={[
+                  styles.segmentText,
+                  { color: active ? palette.accentText : palette.textSecondary },
+                ]}
+              >
+                {opt.label}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
+
+      <SwitchRow
+        title="Glove & high-contrast"
+        subtitle="Larger targets, crisp borders"
+        value={highContrast}
+        onChange={setHighContrast}
+      />
+      <SwitchRow
+        title="Reduce motion"
+        subtitle={
+          systemReduceMotion ? 'On in your phone’s settings' : 'Pause aurora drift and animations'
+        }
+        value={reduceMotionSetting || systemReduceMotion}
+        onChange={setReduceMotion}
+        disabled={systemReduceMotion}
+      />
+    </GlassCard>
+  );
+}
+
+function SwitchRow({
+  title,
+  subtitle,
+  value,
+  onChange,
+  disabled = false,
+}: {
+  title: string;
+  subtitle: string;
+  value: boolean;
+  onChange: (v: boolean) => void;
+  disabled?: boolean;
+}) {
+  const { palette, highContrast } = useAppTheme();
+  return (
+    <View
+      style={[
+        styles.switchRow,
+        { minHeight: highContrast ? TouchTargets.gloveMinHeight : TouchTargets.minHeight },
+      ]}
+    >
+      <View style={styles.flex}>
+        <Text style={[styles.rowTitle, { color: palette.textPrimary }]}>{title}</Text>
+        <Text style={[styles.rowSub, { color: palette.textSecondary }]}>{subtitle}</Text>
+      </View>
+      <Switch
+        value={value}
+        onValueChange={(v) => {
+          void safeHaptics.tap();
+          onChange(v);
+        }}
+        disabled={disabled}
+        accessibilityLabel={title}
+        accessibilityHint={subtitle}
+        trackColor={{ false: palette.borderStrong, true: palette.accent }}
+      />
     </View>
   );
 }
 
+function SmallPill({ label, onPress }: { label: string; onPress: () => void }) {
+  const { palette, highContrast } = useAppTheme();
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={`${label} safety profile`}
+      style={({ pressed }) => [
+        styles.smallPill,
+        {
+          minHeight: highContrast ? TouchTargets.gloveMinHeight : TouchTargets.minHeight,
+          backgroundColor: pressed ? palette.surfaceElevated : palette.surfaceInput,
+        },
+      ]}
+    >
+      <Text style={[styles.smallPillText, { color: palette.accent }]}>{label}</Text>
+    </Pressable>
+  );
+}
+
+function InfoRow({ label, value, first = false }: { label: string; value: string; first?: boolean }) {
+  const { palette } = useAppTheme();
+  return (
+    <View
+      style={[
+        styles.infoRow,
+        !first && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: palette.borderSubtle },
+      ]}
+      accessible
+      accessibilityLabel={`${label}: ${value}`}
+    >
+      <Text style={[styles.infoLabel, { color: palette.textSecondary }]}>{label}</Text>
+      <Text style={[styles.infoValue, { color: palette.textPrimary }]}>{value}</Text>
+    </View>
+  );
+}
+
+const AVATAR = 76;
+
 const styles = StyleSheet.create({
-  themeButton: {
-    width: TouchTargets.iconButton,
-    height: TouchTargets.iconButton,
-    borderRadius: 22,
-    borderWidth: 1,
+  flex: { flex: 1 },
+  identity: { flexDirection: 'row', alignItems: 'center', gap: 18, marginTop: -6 },
+  avatar: {
+    width: AVATAR,
+    height: AVATAR,
+    borderRadius: AVATAR / 2,
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: 6,
   },
-  sectionHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    marginBottom: 6,
-  },
-  sectionTitle: {
-    fontSize: 16,
-    fontWeight: '700',
-  },
-  metaRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingVertical: 10,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    gap: 12,
-  },
-  metaLabel: {
-    fontSize: 13,
-  },
-  metaValue: {
-    fontSize: 13.5,
-    fontWeight: '600',
-    flexShrink: 1,
-    textAlign: 'right',
-  },
-  switchRow: {
+  avatarText: { fontSize: 28, fontWeight: '700' },
+  name: { fontSize: 28, fontWeight: '800', letterSpacing: -0.4 },
+  sub: { fontSize: 16, marginTop: 2 },
+  cardHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 12,
+    marginBottom: 8,
   },
-  switchText: {
+  cardTitle: { fontSize: 22, fontWeight: '700', marginBottom: 6 },
+  smallPill: {
+    borderRadius: Radii.pill,
+    paddingHorizontal: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  smallPillText: { fontSize: 16, fontWeight: '600' },
+  infoRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: 14,
+    paddingVertical: 14,
+  },
+  infoLabel: { fontSize: 16 },
+  infoValue: { fontSize: 16, fontWeight: '500', flexShrink: 1, textAlign: 'right' },
+  segment: {
+    flexDirection: 'row',
+    borderRadius: Radii.pill,
+    padding: 5,
+    gap: 4,
+    marginTop: 10,
+    marginBottom: 8,
+  },
+  segmentItem: {
     flex: 1,
-    gap: 3,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: Radii.pill,
   },
-  switchTitle: {
-    fontSize: 14.5,
-    fontWeight: '600',
-  },
-  switchSub: {
+  segmentText: { fontSize: 17, fontWeight: '600' },
+  switchRow: { flexDirection: 'row', alignItems: 'center', gap: 14, marginTop: 8 },
+  rowTitle: { fontSize: 17, fontWeight: '500' },
+  rowSub: { fontSize: 15, marginTop: 3, lineHeight: 20 },
+  cacheRow: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  devTools: { gap: 6, marginTop: 8 },
+  devLabel: {
     fontSize: 12.5,
-    lineHeight: 17,
-  },
-  buttons: {
-    gap: 10,
+    fontWeight: '700',
+    textTransform: 'uppercase',
+    letterSpacing: 0.6,
+    textAlign: 'center',
   },
 });

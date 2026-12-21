@@ -22,7 +22,12 @@ interface ThemeContextValue {
   resolvedMode: ResolvedThemeMode;
   palette: ThemePalette;
   highContrast: boolean;
+  /** Effective value: the in-app setting OR the iOS/Android "Reduce Motion" setting. */
   reduceMotion: boolean;
+  /** The in-app switch only (Profile → Reduce motion). */
+  reduceMotionSetting: boolean;
+  /** True when the OS asks for reduced motion (the in-app switch can't turn it off). */
+  systemReduceMotion: boolean;
   setMode: (mode: ThemeMode) => void;
   setHighContrast: (enabled: boolean) => void;
   setReduceMotion: (enabled: boolean) => void;
@@ -112,6 +117,8 @@ export function AppThemeProvider({ children }: { children: ReactNode }) {
       palette,
       highContrast,
       reduceMotion: reduceMotion || systemReduceMotion,
+      reduceMotionSetting: reduceMotion,
+      systemReduceMotion,
       setMode,
       setHighContrast,
       setReduceMotion,
@@ -131,6 +138,8 @@ export function useAppTheme(): ThemeContextValue {
       palette: DarkPalette,
       highContrast: false,
       reduceMotion: false,
+      reduceMotionSetting: false,
+      systemReduceMotion: false,
       setMode: () => {},
       setHighContrast: () => {},
       setReduceMotion: () => {},

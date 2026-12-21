@@ -14,6 +14,11 @@ import type {
 } from '@/domain/entities';
 import type { IAuthRepository, SignInResponse } from '@/domain/repositories/auth.repository';
 import {
+  applySafetyProfileEdit,
+  validateSafetyProfileEdit,
+  type SafetyProfileEditInput,
+} from '@/domain/validators/profile.validators';
+import {
   evaluatePasswordStrength,
   normalizeEmail,
   validateEmail,
@@ -238,6 +243,34 @@ class DemoAuthService implements IAuthRepository {
     ]);
 
     return ok({ user: targetRecord.user, session });
+  }
+
+  async updateSafetyProfile(
+    userId: string,
+    input: SafetyProfileEditInput
+  ): Promise<Result<User, AppError>> {
+    const errors = validateSafetyProfileEdit(input);
+    const firstError = errors ? Object.values(errors)[0] : null;
+    if (firstError) return err(createAppError('VALIDATION_ERROR', firstError));
+    try {
+      const users = await this.loadUsers();
+      const index = users.findIndex((r) => r.user.id === userId);
+      const record = users[index];
+      if (!record) {
+        return err(createAppError('AUTH_ACCOUNT_NOT_FOUND', 'Sign in again to edit your profile.'));
+      }
+      const user: User = {
+        ...record.user,
+        safetyProfile: applySafetyProfileEdit(record.user.safetyProfile, input),
+        updatedAt: new Date().toISOString(),
+      };
+      const next = [...users];
+      next[index] = { ...record, user };
+      await this.saveUsers(next);
+      return ok(user);
+    } catch (cause) {
+      return err(createAppError('STORAGE_ERROR', 'Unable to save your profile on this device.', { cause }));
+    }
   }
 
   async signOut(): Promise<Result<void, AppError>> {

@@ -1,9 +1,9 @@
 import { useRouter } from 'expo-router';
-import { ArrowLeftRight, QrCode, UserPlus } from 'lucide-react-native';
+import { ArrowLeftRight, UserPlus } from 'lucide-react-native';
 import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
-import { DemoNoticeBanner } from '@/components/feedback/DemoNoticeBanner';
+import { EmptyStateCard } from '@/components/feedback/SystemStateCards';
 import { GlassButton } from '@/components/inputs/GlassButton';
 import { GlassCard } from '@/components/layout/GlassCard';
 import { TabScreenScaffold } from '@/components/layout/TabScreenScaffold';
@@ -42,14 +42,11 @@ export function GroupScreen() {
   if (!live) {
     return (
       <TabScreenScaffold eyebrow="Your hiking group" title="Group">
-        <DemoNoticeBanner
-          title="No active trek"
-          subtitle="Your group appears here once you start a trek at the base station."
-        />
-        <GlassButton
-          label="Start a trek"
-          onPress={() => router.push('/start-trek')}
-          leftIcon={<QrCode size={19} color={palette.accentText} />}
+        <EmptyStateCard
+          title="No group yet"
+          body="Your group appears here once you start a trek at the base station."
+          actionLabel="Start a trek"
+          onAction={() => router.push('/start-trek')}
         />
       </TabScreenScaffold>
     );

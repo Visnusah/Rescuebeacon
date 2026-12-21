@@ -1,7 +1,9 @@
+import { useRouter } from 'expo-router';
 import { Check, MailWarning, RefreshCw } from 'lucide-react-native';
 import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { DemoNoticeBanner } from '@/components/feedback/DemoNoticeBanner';
+import { EmptyStateCard, SyncStatusCard } from '@/components/feedback/SystemStateCards';
 import { GlassCard } from '@/components/layout/GlassCard';
 import { TabScreenScaffold } from '@/components/layout/TabScreenScaffold';
 import { SafeWidget } from '@/core/errors/SafeWidget';
@@ -17,6 +19,7 @@ import {
   type ActivityEntry,
   type ActivityFilter,
 } from '@/domain/status/trekActivity';
+import { describeSyncState, summarizeOutbox } from '@/domain/status/systemStates';
 import { useTrekStore } from '@/state/useTrekStore';
 import { useTrekStatus } from '../hooks/useTrekStatus';
 
@@ -24,6 +27,7 @@ type RetryNotice = 'offline' | 'sent' | null;
 
 /** Phase 5 — Activity Log & Outbox. */
 export function ActivityScreen() {
+  const router = useRouter();
   const { palette } = useAppTheme();
   const live = useTrekStatus();
   const isBusy = useTrekStore((s) => s.isBusy);
@@ -34,9 +38,11 @@ export function ActivityScreen() {
   if (!live) {
     return (
       <TabScreenScaffold eyebrow="Log & outbox" title="Activity">
-        <DemoNoticeBanner
+        <EmptyStateCard
           title="No activity yet"
-          subtitle="Start a trek. Check-ins, plan changes and alerts are logged here, even offline."
+          body="Check-ins, plan changes and alerts are logged here, even offline."
+          actionLabel="Start a trek"
+          onAction={() => router.push('/start-trek')}
         />
       </TabScreenScaffold>
     );
@@ -45,6 +51,11 @@ export function ActivityScreen() {
   const log = buildActivityLog(live.trek);
   const entries = filterActivity(log, filter);
   const pending = countPendingDelivery(log);
+  const sync = describeSyncState({
+    online: live.signals.online,
+    outbox: summarizeOutbox(live.trek),
+    batteryPct: live.signals.batteryPct,
+  });
 
   const retry = async () => {
     const outcome = await retryOutbox(live.actionContext);
@@ -62,16 +73,27 @@ export function ActivityScreen() {
   return (
     <TabScreenScaffold eyebrow="Log & outbox" title="Activity">
       <SafeWidget name="OutboxNotice">
-        <GlassCard padding={18}>
-          <View style={styles.noticeRow}>
-            <MailWarning size={24} color={palette.accent} />
-            <Text style={[styles.noticeText, { color: palette.textSecondary }]}>
-              {pending > 0
-                ? `${pending} waiting to send. Messages wait here until a connection is available.`
-                : 'Messages wait here until a connection is available.'}
-            </Text>
-          </View>
-        </GlassCard>
+        {sync ? (
+          <SyncStatusCard
+            title={sync.title}
+            body={sync.body}
+            offline={sync.offline}
+            batteryBadge={sync.batteryBadge}
+            onRetry={sync.showRetry ? () => void retry() : undefined}
+            retrying={isBusy}
+          />
+        ) : (
+          <GlassCard padding={18}>
+            <View style={styles.noticeRow}>
+              <MailWarning size={24} color={palette.accent} />
+              <Text style={[styles.noticeText, { color: palette.textSecondary }]}>
+                {pending > 0
+                  ? `${pending} waiting to send. Messages wait here until a connection is available.`
+                  : 'Messages wait here until a connection is available.'}
+              </Text>
+            </View>
+          </GlassCard>
+        )}
       </SafeWidget>
 
       {notice === 'offline' ? (
@@ -99,7 +121,16 @@ export function ActivityScreen() {
         <View style={styles.timeline}>
           <View style={[styles.rail, { backgroundColor: palette.accentBorder }]} />
           {entries.length === 0 ? (
-            <Text style={[styles.empty, { color: palette.textMuted }]}>Nothing here yet.</Text>
+            <EmptyStateCard
+              title="Nothing here yet"
+              body={
+                filter === 'alerts'
+                  ? 'No alerts: OK pings, splits and SOS show up here.'
+                  : filter === 'plans'
+                    ? 'Plan changes made at checkpoints show up here.'
+                    : 'Check-ins appear after each checkpoint scan.'
+              }
+            />
           ) : (
             entries.map((e) => (
               <ActivityRow key={e.id} entry={e} busy={isBusy} onRetry={() => void retry()} />
@@ -121,7 +152,13 @@ function FilterSegment({
   const { palette, highContrast } = useAppTheme();
   return (
     <View
-      style={[styles.segment, { borderColor: palette.borderSubtle, backgroundColor: palette.surfaceGlass }]}
+      style={[
+        styles.segment,
+        {
+          borderColor: palette.borderSubtle,
+          backgroundColor: palette.surfaceGlass,
+        },
+      ]}
       accessibilityRole="tablist"
     >
       {ACTIVITY_FILTERS.map((f) => {
@@ -168,8 +205,7 @@ function ActivityRow({
 }) {
   const { palette, highContrast } = useAppTheme();
   const pending = isPendingDelivery(entry.deliveryState);
-  const stateLabel =
-    entry.deliveryState === 'failed' ? 'Failed' : pending ? 'Queued' : 'Delivered';
+  const stateLabel = entry.deliveryState === 'failed' ? 'Failed' : pending ? 'Queued' : 'Delivered';
 
   return (
     <View style={styles.rowWrap}>
@@ -177,21 +213,26 @@ function ActivityRow({
         style={[
           styles.dot,
           pending
-            ? { backgroundColor: palette.accent, borderColor: palette.accentBorder }
-            : { backgroundColor: palette.canvas, borderColor: palette.textSecondary },
+            ? {
+                backgroundColor: palette.accent,
+                borderColor: palette.accentBorder,
+              }
+            : {
+                backgroundColor: palette.canvas,
+                borderColor: palette.textSecondary,
+              },
         ]}
       />
       <GlassCard padding={18} style={styles.flex}>
-        <View
-          accessible
-          accessibilityLabel={`${entry.title}. ${entry.detail}. ${stateLabel}.`}
-        >
+        <View accessible accessibilityLabel={`${entry.title}. ${entry.detail}. ${stateLabel}.`}>
           <View style={styles.rowHeader}>
             <Text style={[styles.rowTitle, { color: palette.textPrimary }]}>{entry.title}</Text>
             <View
               style={[
                 styles.state,
-                { backgroundColor: pending ? palette.surfaceElevated : palette.accentSoft },
+                {
+                  backgroundColor: pending ? palette.surfaceElevated : palette.accentSoft,
+                },
               ]}
             >
               {pending ? null : <Check size={14} color={palette.accent} />}
@@ -251,7 +292,14 @@ const styles = StyleSheet.create({
   },
   segmentText: { fontSize: 16, fontWeight: '600' },
   timeline: { gap: 14, paddingLeft: 28 },
-  rail: { position: 'absolute', left: 7, top: 8, bottom: 8, width: 2, borderRadius: 1 },
+  rail: {
+    position: 'absolute',
+    left: 7,
+    top: 8,
+    bottom: 8,
+    width: 2,
+    borderRadius: 1,
+  },
   rowWrap: { flexDirection: 'row', alignItems: 'center' },
   dot: {
     position: 'absolute',
@@ -283,5 +331,4 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
   },
   retryText: { fontSize: 16, fontWeight: '600' },
-  empty: { fontSize: 15, paddingVertical: 12 },
 });

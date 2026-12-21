@@ -38,7 +38,7 @@ export function SosHoldButton({
   disabled = false,
   onAccessibilityConfirm,
 }: SosHoldButtonProps) {
-  const { reduceMotion } = useAppTheme();
+  const { reduceMotion, palette } = useAppTheme();
   const progress = useSharedValue(0);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const tickRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -114,7 +114,7 @@ export function SosHoldButton({
           cx={SIZE / 2}
           cy={SIZE / 2}
           r={RADIUS}
-          stroke="rgba(255,255,255,0.14)"
+          stroke={palette.borderStrong}
           strokeWidth={STROKE}
           fill="none"
         />

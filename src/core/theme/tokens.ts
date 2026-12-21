@@ -120,6 +120,18 @@ export const LightPalette: ThemePalette = {
   },
 };
 
+/**
+ * Escalation colours used as strokes/text on light surfaces. The `solid` values are
+ * tuned for the dark canvas; on white, yellow (#F5C438) is ~1.7:1, so light mode draws
+ * rings and glyphs with these darker inks (≥3:1 against white).
+ */
+export const EscalationInkLight = {
+  green: '#178A55',
+  yellow: '#A87C00',
+  orange: '#C2661A',
+  red: '#C4243C',
+} as const;
+
 export const Radii = {
   sm: 12,
   md: 16,

@@ -9,6 +9,7 @@ import type {
   RegistrationDraft,
   User,
 } from '@/domain/entities';
+import type { SafetyProfileEditInput } from '@/domain/validators/profile.validators';
 
 export interface SignInResponse {
   readonly user: User;
@@ -28,6 +29,12 @@ export interface IAuthRepository {
   signIn(input: LoginInput): Promise<Result<SignInResponse, AppError>>;
   signInWithBiometrics(): Promise<Result<SignInResponse, AppError>>;
   signOut(): Promise<Result<void, AppError>>;
+
+  /** Phase 6: Profile → Safety profile → Edit. Returns the updated user. */
+  updateSafetyProfile(
+    userId: string,
+    input: SafetyProfileEditInput
+  ): Promise<Result<User, AppError>>;
 
   requestOtp(params: {
     email: string;

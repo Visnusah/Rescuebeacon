@@ -7,7 +7,9 @@ import { SafeWidget } from '@/core/errors/SafeWidget';
 import { safeHaptics } from '@/core/platform/haptics';
 import { useAppTheme } from '@/core/theme/ThemeContext';
 import { Radii } from '@/core/theme/tokens';
+import { EmptyStateCard } from '@/components/feedback/SystemStateCards';
 import type { PastTrekSummary } from '@/domain/entities';
+import { describeCompletion } from '@/domain/status/trekCompletion';
 import { formatIsoTime12h, formatShortDate } from '@/domain/formatters/trekTime.formatters';
 
 // ───────────────────────── Ready to trek (empty state) ─────────────────────────
@@ -74,9 +76,11 @@ function PastTrekRow({ trek }: { trek: PastTrekSummary }) {
             <Text style={[styles.pastMeta, { color: palette.textSecondary }]}>
               Ended {formatShortDate(trek.endedAt)} · {formatIsoTime12h(trek.endedAt)}
             </Text>
-            <Text style={[styles.hint, { color: palette.textMuted }]}>
-              Full check-in history arrives with the Activity log (Phase 5).
-            </Text>
+            {describeCompletion(trek).map((row) => (
+              <Text key={row.label} style={[styles.pastMeta, { color: palette.textSecondary }]}>
+                {row.label}: {row.value}
+              </Text>
+            ))}
           </View>
         ) : null}
       </GlassCard>
@@ -84,20 +88,27 @@ function PastTrekRow({ trek }: { trek: PastTrekSummary }) {
   );
 }
 
-export function PastTrekList({ treks }: { treks: readonly PastTrekSummary[] }) {
+export function PastTrekList({
+  treks,
+  onStartTrek,
+}: {
+  treks: readonly PastTrekSummary[];
+  onStartTrek: () => void;
+}) {
   const { palette } = useAppTheme();
   return (
     <View style={styles.section}>
       <View style={styles.sectionHeader}>
         <Text style={[styles.sectionTitle, { color: palette.textPrimary }]}>Past treks</Text>
-        <Text style={[styles.sectionAside, { color: palette.textSecondary }]}>Synced</Text>
+        <Text style={[styles.sectionAside, { color: palette.textSecondary }]}>On this phone</Text>
       </View>
       {treks.length === 0 ? (
-        <GlassCard padding={20}>
-          <Text style={[styles.pastMeta, { color: palette.textSecondary }]}>
-            Completed treks will appear here.
-          </Text>
-        </GlassCard>
+        <EmptyStateCard
+          title="No past treks yet"
+          body="Completed base-to-base treks and safety logs will appear here."
+          actionLabel="Start a trek"
+          onAction={onStartTrek}
+        />
       ) : (
         treks.map((trek) => (
           <SafeWidget key={trek.id} name={`PastTrek:${trek.id}`}>
@@ -161,10 +172,5 @@ const styles = StyleSheet.create({
     paddingTop: 12,
     borderTopWidth: StyleSheet.hairlineWidth,
     gap: 2,
-  },
-  hint: {
-    fontSize: 12.5,
-    lineHeight: 17,
-    marginTop: 12,
   },
 });

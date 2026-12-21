@@ -9,6 +9,7 @@ import {
   type RegistrationDraft,
   type User,
 } from '@/domain/entities';
+import type { SafetyProfileEditInput } from '@/domain/validators/profile.validators';
 import { authRepository } from '@/services/auth';
 
 interface AuthStoreState {
@@ -28,6 +29,8 @@ interface AuthStoreState {
   signIn: (input: LoginInput) => Promise<boolean>;
   signInWithBiometrics: () => Promise<boolean>;
   signOut: () => Promise<void>;
+  /** Phase 6: returns an error message, or null when saved. */
+  updateSafetyProfile: (input: SafetyProfileEditInput) => Promise<string | null>;
 
   updateRegistrationDraft: (
     updater: (prev: RegistrationDraft) => RegistrationDraft
@@ -114,6 +117,19 @@ export const useAuthStore = create<AuthStoreState>((set, get) => ({
     }
     set({ isBusy: false, lastError: res.error });
     return false;
+  },
+
+  updateSafetyProfile: async (input) => {
+    const userId = get().user?.id;
+    if (!userId) return 'Sign in again to edit your profile.';
+    set({ isBusy: true, lastError: null });
+    const res = await authRepository.updateSafetyProfile(userId, input);
+    if (!res.ok) {
+      set({ isBusy: false });
+      return res.error.message;
+    }
+    set({ isBusy: false, user: res.value });
+    return null;
   },
 
   signOut: async () => {

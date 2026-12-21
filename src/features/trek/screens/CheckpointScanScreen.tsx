@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { DemoNoticeBanner } from '@/components/feedback/DemoNoticeBanner';
+import { ProblemCard } from '@/components/feedback/SystemStateCards';
 import { GlassButton } from '@/components/inputs/GlassButton';
 import { GlassTextInput } from '@/components/inputs/GlassTextInput';
 import { AuroraBackground } from '@/components/layout/AuroraBackground';
@@ -17,6 +18,7 @@ import {
   nextCheckpointQrPayload,
   resolveCheckpointScan,
 } from '@/domain/status/checkpointScan';
+import { describeScanProblem } from '@/domain/status/systemStates';
 import { getScannerMemberId, getSelfMemberId } from '@/domain/status/trekGroup';
 import type { TrekStop } from '@/domain/status/trekStatus';
 import { useTrekStore, type CheckInRequest } from '@/state/useTrekStore';
@@ -142,8 +144,10 @@ export function CheckpointScanScreen() {
         setManualOpen(false);
         setClosing(true);
         break;
-      default:
-        setFeedback({ tone: 'error', title: 'Off-plan QR', message: result.message });
+      default: {
+        const problem = describeScanProblem(result.kind, result.message);
+        setFeedback({ tone: 'error', title: problem.title, message: problem.body });
+      }
     }
   };
 
@@ -212,9 +216,20 @@ export function CheckpointScanScreen() {
             </Text>
           ) : null}
 
-          {feedback ? (
+          {feedback?.tone === 'error' ? (
+            <ProblemCard
+              title={feedback.title}
+              body={feedback.message}
+              actionLabel={manualOpen ? undefined : 'Enter code manually'}
+              onAction={() => {
+                setFeedback(null);
+                setManualOpen(true);
+              }}
+              secondaryLabel="Scan again"
+              onSecondary={() => setFeedback(null)}
+            />
+          ) : feedback ? (
             <DemoNoticeBanner
-              tone={feedback.tone === 'error' ? 'error' : 'info'}
               title={feedback.title}
               subtitle={feedback.message}
               actionLabel="Scan again"

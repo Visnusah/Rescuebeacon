@@ -5,6 +5,7 @@ import { DemoNoticeBanner } from '@/components/feedback/DemoNoticeBanner';
 import { TabScreenScaffold } from '@/components/layout/TabScreenScaffold';
 import { SafeWidget } from '@/core/errors/SafeWidget';
 import { safeHaptics } from '@/core/platform/haptics';
+import { summarizeOutbox } from '@/domain/status/systemStates';
 import { useTrekStore } from '@/state/useTrekStore';
 import {
   GroupSyncRow,
@@ -35,6 +36,7 @@ export function ActiveTripScreen() {
   const sendStatusPing = useTrekStore((s) => s.sendStatusPing);
   const cancelSos = useTrekStore((s) => s.cancelSos);
   const completeTrek = useTrekStore((s) => s.completeTrek);
+  const retryOutbox = useTrekStore((s) => s.retryOutbox);
   const advanceDemoClock = useTrekStore((s) => s.advanceDemoClock);
   const setDemoNow = useTrekStore((s) => s.setDemoNow);
   const resetDemoClock = useTrekStore((s) => s.resetDemoClock);
@@ -85,7 +87,13 @@ export function ActiveTripScreen() {
       title="Active trek"
       aboveHeader={
         <SafeWidget name="SignalBanners" silent>
-          <SignalBanners online={signals.online} batteryPct={signals.batteryPct} />
+          <SignalBanners
+            online={signals.online}
+            batteryPct={signals.batteryPct}
+            outbox={summarizeOutbox(trek)}
+            onRetry={() => void retryOutbox(actionContext)}
+            retrying={isBusy}
+          />
         </SafeWidget>
       }
       rightAccessory={

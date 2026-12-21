@@ -8,7 +8,7 @@ import { AuroraBackground } from '@/components/layout/AuroraBackground';
 import { GlassCard } from '@/components/layout/GlassCard';
 import { SafeWidget } from '@/core/errors/SafeWidget';
 import { useAppTheme } from '@/core/theme/ThemeContext';
-import { EscalationColors, Radii, TouchTargets } from '@/core/theme/tokens';
+import { EscalationColors, EscalationInkLight, Radii, TouchTargets } from '@/core/theme/tokens';
 import type { EscalationLadderStep, EscalationLevel } from '@/domain/entities';
 import { formatIsoTime24h, formatOverdueHM } from '@/domain/formatters/trekTime.formatters';
 import {
@@ -113,7 +113,16 @@ function LadderCard({
     <GlassCard
       radius={Radii.xl}
       padding={0}
-      style={isCurrent ? { borderColor: EscalationColors[step.level].border } : undefined}
+      style={
+        isCurrent
+          ? {
+              borderColor:
+                palette.mode === 'light'
+                  ? EscalationInkLight[step.level]
+                  : EscalationColors[step.level].border,
+            }
+          : undefined
+      }
     >
       <Pressable
         onPress={onToggle}
