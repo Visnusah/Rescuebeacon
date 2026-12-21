@@ -10,6 +10,7 @@ import {
   type DraftGroupMember,
   type PastTrekSummary,
   type Route,
+  type TrekClosedVia,
   type TrekDraft,
 } from '@/domain/entities';
 import { getTrekProgress } from '@/domain/status/trekStatus';
@@ -37,7 +38,22 @@ interface TrekStoreData {
   draftRoutes: Route[];
   /** Phase 3 demo controls (memory only, never persisted). */
   demo: TrekDemoControls;
+  /** Phase 5: the trek just closed, shown by the Trek Complete screen (memory only). */
+  completion: TrekCompletion | null;
 }
+
+export interface TrekCompletion {
+  summary: PastTrekSummary;
+  /** Kept so the Trek Complete screen can draw the route line after the trek is gone. */
+  route: Route;
+}
+
+export interface CompleteTrekInput {
+  membersBack: number | null;
+  closedVia: TrekClosedVia;
+}
+
+export type RetryOutcome = 'sent' | 'offline' | 'nothing_queued';
 
 export interface TrekDemoControls {
   /** Shifts the trek clock so Yellow/Orange can be reached in a few taps. */
@@ -85,15 +101,22 @@ interface TrekStoreState extends TrekStoreData {
   setSolo: (isSolo: boolean) => void;
 
   startTrek: (params: { emergencyContactName: string }) => Promise<boolean>;
-  endActiveTrek: () => Promise<boolean>;
+  /** Phase 5: close the trek (base QR or manual fallback) → Trek Complete. */
+  completeTrek: (input: CompleteTrekInput, ctx: StatusActionContext) => Promise<boolean>;
+  clearCompletion: () => void;
 
   /** Phase 3 live status */
   sendStatusPing: (ctx: StatusActionContext) => Promise<boolean>;
-  raiseSos: (ctx: StatusActionContext) => Promise<boolean>;
+  raiseSos: (ctx: StatusActionContext, batteryPct: number | null) => Promise<boolean>;
   cancelSos: () => Promise<boolean>;
   /** Phase 4: send the check-in built on the Scan Result sheet. */
   submitCheckIn: (input: CheckInRequest, ctx: StatusActionContext) => Promise<boolean>;
   flushOutbox: () => Promise<void>;
+  /** Activity "Retry now": delivers queued records when there is signal. */
+  retryOutbox: (ctx: StatusActionContext) => Promise<RetryOutcome>;
+  /** Phase 5 group actions; addTrekMember returns an error message or null. */
+  addTrekMember: (name: string) => Promise<string | null>;
+  passScannerRole: (memberId: string) => Promise<boolean>;
 
   /** Demo controls */
   advanceDemoClock: (minutes: number) => void;
@@ -115,6 +138,7 @@ function createInitialData(): TrekStoreData {
     draftStation: null,
     draftRoutes: [],
     demo: DEFAULT_DEMO,
+    completion: null,
   };
 }
 
@@ -339,11 +363,15 @@ export const useTrekStore = create<TrekStoreState>((set, get) => ({
     return true;
   },
 
-  endActiveTrek: async () => {
+  completeTrek: async ({ membersBack, closedVia }, { nowMs }) => {
     const { activeTrek } = get();
     if (!activeTrek) return false;
     set({ isBusy: true, lastError: null });
-    const res = await trekRepository.endActiveTrek(activeTrek.userId);
+    const res = await trekRepository.endActiveTrek(activeTrek.userId, {
+      at: new Date(nowMs),
+      membersBack,
+      closedVia,
+    });
     if (!res.ok) {
       set({ isBusy: false, lastError: res.error });
       return false;
@@ -353,23 +381,30 @@ export const useTrekStore = create<TrekStoreState>((set, get) => ({
       activeTrek: null,
       pastTreks: [res.value, ...state.pastTreks.filter((p) => p.id !== res.value.id)],
       demo: DEFAULT_DEMO,
+      completion: { summary: res.value, route: activeTrek.route },
     }));
     return true;
   },
+
+  clearCompletion: () => set({ completion: null }),
 
   sendStatusPing: ({ nowMs, online }) =>
     runActiveTrekUpdate((userId) =>
       trekRepository.sendStatusPing(userId, { online, at: new Date(nowMs) })
     ),
 
-  raiseSos: ({ nowMs, online }) =>
+  raiseSos: ({ nowMs, online }, batteryPct) =>
     runActiveTrekUpdate((userId, trek) => {
       const progress = getTrekProgress(trek);
+      const lastCheckIn = trek.checkIns[trek.checkIns.length - 1];
       return trekRepository.raiseSos(userId, {
         online,
         at: new Date(nowMs),
         fromCheckpointId: progress.lastCompleted?.checkpoint.id ?? null,
         toCheckpointId: progress.next?.checkpoint.id ?? null,
+        // Last scanned headcount, capped to who is still in this group after a split.
+        headcount: Math.min(lastCheckIn?.membersPresent ?? trek.group.groupSize, trek.group.groupSize),
+        batteryPct,
       });
     }),
 
@@ -386,6 +421,26 @@ export const useTrekStore = create<TrekStoreState>((set, get) => ({
     const res = await trekRepository.flushOutbox(activeTrek.userId);
     if (res.ok && res.value) set({ activeTrek: res.value });
   },
+
+  retryOutbox: async ({ online }) => {
+    const { activeTrek } = get();
+    if (!activeTrek || !hasQueuedRecords(activeTrek)) return 'nothing_queued';
+    if (!online) return 'offline';
+    await get().flushOutbox();
+    const after = get().activeTrek;
+    return after && hasQueuedRecords(after) ? 'offline' : 'sent';
+  },
+
+  addTrekMember: async (name) => {
+    const ok = await runActiveTrekUpdate((userId) => trekRepository.addTrekMember(userId, name));
+    if (ok) return null;
+    const message = get().lastError?.message ?? 'Couldn’t add that hiker.';
+    set({ lastError: null });
+    return message;
+  },
+
+  passScannerRole: (memberId) =>
+    runActiveTrekUpdate((userId) => trekRepository.passScannerRole(userId, memberId)),
 
   advanceDemoClock: (minutes) =>
     set((state) => ({

@@ -121,6 +121,8 @@ function makeTrek(overrides: Partial<ActiveTrek> = {}): ActiveTrek {
     sos: null,
     returnTrip: null,
     splits: [],
+    scannerMemberId: null,
+    baseStationCode: 'SYB-01',
     ...overrides,
   };
 }
@@ -157,6 +159,8 @@ describe('resolveCheckpointScan', () => {
     expect(resolveCheckpointScan(trek, 'rb:cp:rt_mardi_himal:cp_x').kind).toBe('off_plan');
     expect(resolveCheckpointScan(trek, 'rb:base:stn_syabrubesi').kind).toBe('base_station');
     expect(resolveCheckpointScan(trek, 'rb:base:stn_kande').kind).toBe('off_plan');
+    expect(resolveCheckpointScan(trek, ' syb-01 ').kind).toBe('base_station');
+    expect(resolveCheckpointScan(trek, 'KND-01').kind).toBe('off_plan');
     expect(resolveCheckpointScan(trek, 'rb:grp:RB-842-K').kind).toBe('invalid');
     expect(resolveCheckpointScan(trek, 'https://example.com').kind).toBe('invalid');
     expect(resolveCheckpointScan(trek, 'LAM01').kind).toBe('invalid');

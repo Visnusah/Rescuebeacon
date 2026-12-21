@@ -61,6 +61,8 @@ export interface ActiveTrek {
   readonly id: string;
   readonly userId: string;
   readonly baseStationId: string;
+  /** Phase 5: code printed under the base master QR (e.g. `SYB-01`), typed to close the trek. */
+  readonly baseStationCode: string | null;
   readonly route: Route;
   readonly group: Group;
   readonly itinerary: Itinerary;
@@ -81,6 +83,8 @@ export interface ActiveTrek {
   readonly returnTrip: TrekReturnTrip | null;
   /** Phase 4: groups that split off at a checkpoint (oldest first). */
   readonly splits: readonly TrekSplit[];
+  /** Phase 5: member whose phone scans checkpoints (null = the leader). */
+  readonly scannerMemberId: string | null;
 }
 
 export type PastTrekStatus = 'closed' | 'returned_early';
@@ -94,7 +98,17 @@ export interface PastTrekSummary {
   readonly durationDays: number;
   readonly hikerCount: number;
   readonly status: PastTrekStatus;
+  // Phase 5 completion stats (optional: older history entries predate them).
+  readonly checkpointsScanned?: number;
+  readonly checkpointsPlanned?: number;
+  /** Hikers counted back at base; null = closed without a headcount. */
+  readonly membersBack?: number | null;
+  readonly allSafe?: boolean | null;
+  readonly closedVia?: TrekClosedVia;
 }
+
+/** How a trek was closed: the base master QR (or its code) vs. the "End trek" fallback. */
+export type TrekClosedVia = 'base_qr' | 'manual';
 
 export const DECLARED_FITNESS_OPTIONS: readonly {
   id: DeclaredFitness;

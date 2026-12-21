@@ -10,6 +10,8 @@ import { validateSplit } from '@/domain/status/checkpointScan';
 
 interface SplitGroupSheetProps {
   members: readonly GroupMember[];
+  /** Phase 5: whoever holds the scanner role stays in Group 1 (defaults to the leader). */
+  scannerMemberId: string | null;
   initialTurningBackIds: readonly string[];
   onClose: () => void;
   onConfirm: (turningBackIds: readonly string[]) => void;
@@ -21,13 +23,17 @@ interface SplitGroupSheetProps {
  */
 export function SplitGroupSheet({
   members,
+  scannerMemberId,
   initialTurningBackIds,
   onClose,
   onConfirm,
 }: SplitGroupSheetProps) {
   const { palette, highContrast } = useAppTheme();
   const [back, setBack] = useState<readonly string[]>(initialTurningBackIds);
-  const scanner = members.find((m) => m.role === 'leader') ?? null;
+  const scanner =
+    members.find((m) => m.id === scannerMemberId) ??
+    members.find((m) => m.role === 'leader') ??
+    null;
   const groupOne = members.filter((m) => !back.includes(m.id));
   const groupTwo = members.filter((m) => back.includes(m.id));
   const error = validateSplit(members, back, scanner?.id ?? null);

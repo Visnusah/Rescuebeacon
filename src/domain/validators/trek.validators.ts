@@ -100,7 +100,7 @@ export function generateGroupCode(random: () => number = Math.random): string {
 
 export function validateMemberName(
   name: string,
-  existing: readonly DraftGroupMember[] = []
+  existing: readonly Pick<DraftGroupMember, 'name'>[] = []
 ): string | null {
   const trimmed = name.trim().replace(/\s+/g, ' ');
   if (trimmed.length < TREK_RULES.memberNameMin) return 'Enter the hiker’s name (2+ characters).';

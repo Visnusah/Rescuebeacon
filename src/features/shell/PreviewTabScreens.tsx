@@ -1,20 +1,13 @@
-import { useRouter } from 'expo-router';
-import { CircleCheck, CloudOff, QrCode, Sparkles } from 'lucide-react-native';
+import { Sparkles } from 'lucide-react-native';
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { GlassButton } from '@/components/inputs/GlassButton';
 import { GlassCard } from '@/components/layout/GlassCard';
-import { TabScreenScaffold } from '@/components/layout/TabScreenScaffold';
-import { SafeWidget } from '@/core/errors/SafeWidget';
 import { useAppTheme } from '@/core/theme/ThemeContext';
-import { Fonts, Radii } from '@/core/theme/tokens';
-import { formatIsoTime12h, formatShortDate } from '@/domain/formatters/trekTime.formatters';
-import { useTrekStore } from '@/state/useTrekStore';
+import { Radii } from '@/core/theme/tokens';
 
 /**
- * Clean preview screens for tabs owned by Phases 4–5.
- * They read real Phase 2 trek state so the shell feels alive, and are replaced
- * wholesale by their feature modules in later phases.
+ * "Phase N preview" card for areas not built yet (Profile & Settings → Phase 6).
+ * The Group / Scan / Activity placeholder tabs were replaced in Phases 4–5.
  */
 
 interface PhasePreviewCardProps {
@@ -51,124 +44,7 @@ export function PhasePreviewCard({ phase, title, body, bullets }: PhasePreviewCa
   );
 }
 
-function NoTrekCard({ message }: { message: string }) {
-  const router = useRouter();
-  const { palette } = useAppTheme();
-  return (
-    <GlassCard padding={20}>
-      <Text style={[styles.body, { color: palette.textSecondary }]}>{message}</Text>
-      <View style={styles.spaced}>
-        <GlassButton
-          label="Start a trek"
-          onPress={() => router.push('/start-trek')}
-          leftIcon={<QrCode size={18} color={palette.accentText} />}
-        />
-      </View>
-    </GlassCard>
-  );
-}
-
-// ───────────────────────── Group (Phase 5) ─────────────────────────
-
-export function GroupTabScreen() {
-  const { palette } = useAppTheme();
-  const trek = useTrekStore((s) => s.activeTrek);
-
-  return (
-    <TabScreenScaffold eyebrow={trek ? trek.route.name : 'No active trek'} title="Group">
-      {trek ? (
-        <SafeWidget name="GroupMembersCard">
-          <GlassCard padding={20}>
-            <Text style={[styles.label, { color: palette.textSecondary }]}>Group code</Text>
-            <Text style={[styles.code, { color: palette.accent }]}>{trek.groupCode}</Text>
-            <View style={[styles.divider, { backgroundColor: palette.borderSubtle }]} />
-            {trek.group.members.map((m) => {
-              const unverified = !m.verifiedAtLastScan;
-              const status = m.role === 'leader' ? 'Leader' : unverified ? 'Unverified' : 'Joined';
-              const color =
-                m.role === 'leader'
-                  ? palette.accent
-                  : unverified
-                    ? palette.textMuted
-                    : palette.textSecondary;
-              return (
-                <View key={m.id} style={styles.memberRow}>
-                  <Text style={[styles.memberName, { color: palette.textPrimary }]}>{m.name}</Text>
-                  <Text style={[styles.memberStatus, { color }]}>{status}</Text>
-                </View>
-              );
-            })}
-          </GlassCard>
-        </SafeWidget>
-      ) : (
-        <NoTrekCard message="Your group appears here once you start a trek and share the group code." />
-      )}
-      <SafeWidget name="GroupPhasePreview">
-        <PhasePreviewCard
-          phase={5}
-          title="Live group status"
-          body="See who has checked in, verify headcount at each checkpoint, and split the group safely."
-          bullets={[
-            'Per-member last-seen checkpoint',
-            'Headcount verification at scans',
-            'Split group with its own plan version',
-          ]}
-        />
-      </SafeWidget>
-    </TabScreenScaffold>
-  );
-}
-
-// ───────────────────────── Activity (Phase 5) ─────────────────────────
-
-export function ActivityTabScreen() {
-  const { palette } = useAppTheme();
-  const trek = useTrekStore((s) => s.activeTrek);
-
-  return (
-    <TabScreenScaffold eyebrow="Log & outbox" title="Activity">
-      {trek ? (
-        <SafeWidget name="ActivityStartEvent">
-          <GlassCard padding={18}>
-            <View style={styles.eventRow}>
-              <CircleCheck size={20} color={palette.accent} />
-              <View style={styles.flex}>
-                <Text style={[styles.memberName, { color: palette.textPrimary }]}>
-                  Trek started · Plan v{trek.itinerary.version}
-                </Text>
-                <Text style={[styles.bulletText, { color: palette.textSecondary }]}>
-                  {formatShortDate(trek.startedAt)} · {formatIsoTime12h(trek.startedAt)} ·{' '}
-                  {trek.route.name}
-                </Text>
-              </View>
-            </View>
-            <View style={[styles.eventRow, styles.spaced]}>
-              <CloudOff size={18} color={palette.textMuted} />
-              <Text style={[styles.bulletText, { color: palette.textMuted }]}>
-                Saved on this device · syncs once the backend is connected
-              </Text>
-            </View>
-          </GlassCard>
-        </SafeWidget>
-      ) : (
-        <NoTrekCard message="No activity yet. Check-ins and alerts will be logged here." />
-      )}
-      <SafeWidget name="ActivityPhasePreview">
-        <PhasePreviewCard
-          phase={5}
-          title="Activity log & outbox"
-          body="Every scan and alert is queued offline first, then delivered — with visible delivery state."
-          bullets={['Queued → sent → delivered states', 'Retry failed deliveries', 'SOS hold & confirm']}
-        />
-      </SafeWidget>
-    </TabScreenScaffold>
-  );
-}
-
 const styles = StyleSheet.create({
-  flex: {
-    flex: 1,
-  },
   badge: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -212,42 +88,5 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 13.5,
     lineHeight: 19,
-  },
-  spaced: {
-    marginTop: 14,
-  },
-  label: {
-    fontSize: 13,
-    fontWeight: '500',
-  },
-  code: {
-    fontFamily: Fonts.mono,
-    fontSize: 20,
-    fontWeight: '600',
-    marginTop: 6,
-    letterSpacing: 1,
-  },
-  divider: {
-    height: StyleSheet.hairlineWidth,
-    marginVertical: 14,
-  },
-  memberRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingVertical: 8,
-  },
-  memberName: {
-    fontSize: 16,
-    fontWeight: '500',
-  },
-  memberStatus: {
-    fontSize: 14.5,
-    fontWeight: '500',
-  },
-  eventRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
   },
 });

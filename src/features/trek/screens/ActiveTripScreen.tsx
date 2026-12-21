@@ -5,7 +5,6 @@ import { DemoNoticeBanner } from '@/components/feedback/DemoNoticeBanner';
 import { TabScreenScaffold } from '@/components/layout/TabScreenScaffold';
 import { SafeWidget } from '@/core/errors/SafeWidget';
 import { safeHaptics } from '@/core/platform/haptics';
-import { formatSegmentLabel } from '@/domain/status/trekStatus';
 import { useTrekStore } from '@/state/useTrekStore';
 import {
   GroupSyncRow,
@@ -34,9 +33,8 @@ export function ActiveTripScreen() {
   const demo = useTrekStore((s) => s.demo);
   const clearError = useTrekStore((s) => s.clearError);
   const sendStatusPing = useTrekStore((s) => s.sendStatusPing);
-  const raiseSos = useTrekStore((s) => s.raiseSos);
   const cancelSos = useTrekStore((s) => s.cancelSos);
-  const endActiveTrek = useTrekStore((s) => s.endActiveTrek);
+  const completeTrek = useTrekStore((s) => s.completeTrek);
   const advanceDemoClock = useTrekStore((s) => s.advanceDemoClock);
   const setDemoNow = useTrekStore((s) => s.setDemoNow);
   const resetDemoClock = useTrekStore((s) => s.resetDemoClock);
@@ -53,26 +51,6 @@ export function ActiveTripScreen() {
     if (sent) void safeHaptics.success();
   };
 
-  const confirmSos = () => {
-    const where = formatSegmentLabel(status.segment);
-    Alert.alert(
-      'Raise an SOS?',
-      `RescueBeacon saves an SOS for your last known segment (${where}) and shares it with the base station and your emergency contact as soon as there is signal.\n\nIf you can, also contact local emergency services directly.`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Raise SOS',
-          style: 'destructive',
-          onPress: () => {
-            void raiseSos(actionContext).then((ok) => {
-              if (ok) void safeHaptics.error();
-            });
-          },
-        },
-      ]
-    );
-  };
-
   const confirmCancelSos = () => {
     Alert.alert('Cancel this SOS?', 'Only cancel if everyone is safe. This is a demo action.', [
       { text: 'Keep SOS', style: 'cancel' },
@@ -82,11 +60,21 @@ export function ActiveTripScreen() {
 
   const confirmEnd = () => {
     Alert.alert(
-      'End this demo trek?',
-      'It moves to Past treks. From Phase 5, treks end with a final return scan instead.',
+      'End without a base scan?',
+      'Treks normally close by scanning the base station QR (centre Scan button). Ending here records no headcount.',
       [
         { text: 'Keep trekking', style: 'cancel' },
-        { text: 'End trek', style: 'destructive', onPress: () => void endActiveTrek() },
+        {
+          text: 'End trek',
+          style: 'destructive',
+          onPress: () => {
+            void completeTrek({ membersBack: null, closedVia: 'manual' }, actionContext).then(
+              (ok) => {
+                if (ok) router.push('/trek-complete');
+              }
+            );
+          },
+        },
       ]
     );
   };
@@ -139,11 +127,12 @@ export function ActiveTripScreen() {
         </SafeWidget>
       ) : null}
 
-      {isRed ? null : (
-        <View style={styles.sosRow}>
-          <SosPillButton onPress={confirmSos} />
-        </View>
-      )}
+      <View style={styles.sosRow}>
+        <SosPillButton
+          onPress={() => router.push('/sos')}
+          label={isRed ? 'SOS details' : 'SOS'}
+        />
+      </View>
 
       <SafeWidget name="DemoStatusControls">
         <DemoStatusControls
@@ -167,7 +156,7 @@ export function ActiveTripScreen() {
         />
       </SafeWidget>
 
-      <LinkRow label="End demo trek" onPress={confirmEnd} />
+      <LinkRow label="End trek without base scan" onPress={confirmEnd} />
     </TabScreenScaffold>
   );
 }

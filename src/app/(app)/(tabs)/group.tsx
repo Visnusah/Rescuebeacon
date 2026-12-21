@@ -1,3 +1,3 @@
-import { GroupTabScreen } from '@/features/shell/PreviewTabScreens';
+import { GroupScreen } from '@/features/trek/screens/GroupScreen';
 
-export default GroupTabScreen;
+export default GroupScreen;

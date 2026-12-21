@@ -6,6 +6,7 @@ import type {
   BaseStation,
   PastTrekSummary,
   Route,
+  TrekClosedVia,
   TrekDraft,
 } from '@/domain/entities';
 
@@ -35,8 +36,8 @@ export interface ITrekRepository {
   listPastTreks(userId: string): Promise<Result<PastTrekSummary[], AppError>>;
 
   startTrek(input: StartTrekInput): Promise<Result<ActiveTrek, AppError>>;
-  /** Closes the active trek and moves it to history (Phase 5 adds the full completion flow). */
-  endActiveTrek(userId: string): Promise<Result<PastTrekSummary, AppError>>;
+  /** Closes the active trek (base QR scan or manual fallback) and moves it to history. */
+  endActiveTrek(userId: string, input?: EndTrekInput): Promise<Result<PastTrekSummary, AppError>>;
 
   // ── Phase 3: live status ────────────────────────────────────────────────
   /**
@@ -52,6 +53,20 @@ export interface ITrekRepository {
   cancelSos(userId: string): Promise<Result<ActiveTrek, AppError>>;
   /** Marks every queued record as delivered once signal returns. */
   flushOutbox(userId: string): Promise<Result<ActiveTrek | null, AppError>>;
+
+  // ── Phase 5: group ──────────────────────────────────────────────────────
+  /** Adds a hiker without the app mid-trek (unverified until the next full headcount). */
+  addTrekMember(userId: string, name: string): Promise<Result<ActiveTrek, AppError>>;
+  /** Hands checkpoint scanning to another member who has the app. */
+  passScannerRole(userId: string, memberId: string): Promise<Result<ActiveTrek, AppError>>;
+}
+
+export interface EndTrekInput {
+  /** Defaults to now; the demo clock passes a shifted time. */
+  readonly at?: Date;
+  /** Hikers counted back at base (null = not counted). */
+  readonly membersBack?: number | null;
+  readonly closedVia?: TrekClosedVia;
 }
 
 export interface DeliveryInput {
@@ -76,4 +91,6 @@ export interface CheckInInput extends DeliveryInput {
 export interface RaiseSosInput extends DeliveryInput {
   readonly fromCheckpointId: string | null;
   readonly toCheckpointId: string | null;
+  readonly headcount: number;
+  readonly batteryPct?: number | null;
 }

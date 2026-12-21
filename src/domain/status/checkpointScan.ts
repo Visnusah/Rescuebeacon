@@ -33,7 +33,7 @@ export type CheckpointScanResolution =
   /** A later planned checkpoint — accepted, earlier ones are reported as skipped. */
   | { readonly kind: 'skipped_ahead'; readonly stop: TrekStop; readonly skipped: readonly TrekStop[] }
   | { readonly kind: 'already_checked_in'; readonly stop: TrekStop }
-  /** The trailhead / base QR. Phase 5 uses it to close the trek. */
+  /** The trek's own base master QR (or its code): closes the trek. */
   | { readonly kind: 'base_station' }
   /** A real checkpoint, but not on this trek's plan (other route). */
   | { readonly kind: 'off_plan'; readonly message: string }
@@ -117,6 +117,10 @@ export function resolveCheckpointScan(trek: ActiveTrek, raw: string): Checkpoint
   }
 
   const code = normalizeCheckpointCode(input);
+  // Phase 5: the base station code (e.g. SYB-01) closes the trek, like its master QR.
+  if (trek.baseStationCode && code === normalizeCheckpointCode(trek.baseStationCode)) {
+    return { kind: 'base_station' };
+  }
   if (!MANUAL_CODE_PATTERN.test(code)) {
     return { kind: 'invalid', message: 'Codes look like LAM-01 (3 letters, dash, 2 digits).' };
   }

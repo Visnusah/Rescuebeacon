@@ -61,6 +61,10 @@ export interface TrekSos {
   readonly fromCheckpointId: string | null;
   /** null = the group was past the final checkpoint. */
   readonly toCheckpointId: string | null;
+  /** Phase 5: hikers with the group (last check-in headcount, else group size). */
+  readonly headcount: number;
+  /** Phase 5: phone battery when the SOS was raised (null = unknown). */
+  readonly batteryPct: number | null;
   readonly deliveryState: DeliveryState;
 }
 

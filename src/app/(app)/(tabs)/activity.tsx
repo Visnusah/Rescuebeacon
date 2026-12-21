@@ -1,3 +1,3 @@
-import { ActivityTabScreen } from '@/features/shell/PreviewTabScreens';
+import { ActivityScreen } from '@/features/trek/screens/ActivityScreen';
 
-export default ActivityTabScreen;
+export default ActivityScreen;

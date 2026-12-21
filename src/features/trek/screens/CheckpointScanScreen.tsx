@@ -17,9 +17,11 @@ import {
   nextCheckpointQrPayload,
   resolveCheckpointScan,
 } from '@/domain/status/checkpointScan';
+import { getScannerMemberId, getSelfMemberId } from '@/domain/status/trekGroup';
 import type { TrekStop } from '@/domain/status/trekStatus';
 import { useTrekStore, type CheckInRequest } from '@/state/useTrekStore';
 import { CheckInSheet } from '../components/CheckInSheet';
+import { CloseTrekSheet } from '../components/CloseTrekSheet';
 import { QrScannerPanel } from '../components/QrScannerPanel';
 import { SplitGroupSheet } from '../components/SplitGroupSheet';
 import { useQrCameraAccess } from '../hooks/useQrCameraAccess';
@@ -42,7 +44,10 @@ interface AcceptedScan {
   scannedAtMs: number;
 }
 
-/** Phase 4 — Scan Screen → Scan Result & Check-in sheet → (Split Group sheet). */
+/**
+ * Phase 4 — Scan Screen → Scan Result & Check-in sheet → (Split Group sheet).
+ * Phase 5 — the base master QR (or its code) opens the Close Trip sheet → Trek Complete.
+ */
 export function CheckpointScanScreen() {
   const router = useRouter();
   const { palette, highContrast } = useAppTheme();
@@ -51,6 +56,7 @@ export function CheckpointScanScreen() {
   const lastError = useTrekStore((s) => s.lastError);
   const clearError = useTrekStore((s) => s.clearError);
   const submitCheckIn = useTrekStore((s) => s.submitCheckIn);
+  const completeTrek = useTrekStore((s) => s.completeTrek);
   const { support, access, request } = useQrCameraAccess();
 
   const [torchOn, setTorchOn] = useState(false);
@@ -60,6 +66,7 @@ export function CheckpointScanScreen() {
   const [accepted, setAccepted] = useState<AcceptedScan | null>(null);
   const [splitOpen, setSplitOpen] = useState(false);
   const [splitIds, setSplitIds] = useState<readonly string[]>([]);
+  const [closing, setClosing] = useState(false);
 
   const roundButton = highContrast ? TouchTargets.gloveMinHeight : TouchTargets.minHeight;
   const close = () => {
@@ -85,17 +92,25 @@ export function CheckpointScanScreen() {
   }
 
   const { trek, signals, nowMs, actionContext } = live;
-  const cameraActive = access === 'granted' && !accepted;
+  const cameraActive = access === 'granted' && !accepted && !closing;
   const cameraBlocked = access === 'denied' || access === 'unavailable';
   const scannerState: ScannerState =
     access === 'denied' ? 'denied' : feedback?.tone === 'error' ? 'off_plan' : 'ready';
   const demoPayload = nextCheckpointQrPayload(trek);
   const nextStop = live.status.progress.next;
+  const returning = live.status.progress.returning;
   const nextCode =
-    nextStop && !live.status.progress.returning ? checkpointManualCode(nextStop.checkpoint) : null;
+    nextStop && !returning ? checkpointManualCode(nextStop.checkpoint) : trek.baseStationCode;
+  const basePayload = `rb:base:${trek.baseStationId}`;
+  const scannerId = getScannerMemberId(trek);
+  const selfId = getSelfMemberId(trek);
+  const scannerName =
+    scannerId && selfId && scannerId !== selfId
+      ? trek.group.members.find((m) => m.id === scannerId)?.name
+      : null;
 
   const handleScanned = (raw: string) => {
-    if (accepted || isBusy) return;
+    if (accepted || closing || isBusy) return;
     clearError();
     const result = resolveCheckpointScan(trek, raw);
     if (isAcceptedScan(result)) {
@@ -121,15 +136,24 @@ export function CheckpointScanScreen() {
         });
         break;
       case 'base_station':
-        setFeedback({
-          tone: 'info',
-          title: 'Base station QR',
-          message:
-            'Closing a trek with a return scan arrives in Phase 5. Use “End demo trek” on the Trip tab for now.',
-        });
+        void safeHaptics.success();
+        setFeedback(null);
+        setTorchOn(false);
+        setManualOpen(false);
+        setClosing(true);
         break;
       default:
         setFeedback({ tone: 'error', title: 'Off-plan QR', message: result.message });
+    }
+  };
+
+  const closeTrip = async (membersBack: number) => {
+    const ok = await completeTrek({ membersBack, closedVia: 'base_qr' }, actionContext);
+    if (ok) {
+      void safeHaptics.success();
+      router.replace('/trek-complete');
+    } else {
+      void safeHaptics.error();
     }
   };
 
@@ -177,10 +201,16 @@ export function CheckpointScanScreen() {
               cameraActive={cameraActive}
               torchOn={torchOn}
               paused={!!accepted || isBusy}
-              hint="Point at the checkpoint QR"
+              hint={returning ? 'Point at the base station QR' : 'Point at the checkpoint QR'}
               onScanned={handleScanned}
             />
           </SafeWidget>
+
+          {scannerName ? (
+            <Text style={[styles.demoNote, { color: palette.textSecondary }]}>
+              {scannerName} holds the scanner role. In demo mode this phone can still scan.
+            </Text>
+          ) : null}
 
           {feedback ? (
             <DemoNoticeBanner
@@ -228,6 +258,15 @@ export function CheckpointScanScreen() {
                   />
                 ) : null}
                 <GlassButton
+                  label="Demo: base station QR (finish)"
+                  variant={demoPayload ? 'ghost' : 'secondary'}
+                  onPress={() => handleScanned(basePayload)}
+                  leftIcon={
+                    demoPayload ? undefined : <QrCode size={18} color={palette.textPrimary} />
+                  }
+                  accessibilityHint="Simulates scanning the base master QR to close the trip"
+                />
+                <GlassButton
                   label="Demo: off-plan QR"
                   variant="ghost"
                   onPress={() => handleScanned(DEMO_OFF_PLAN_PAYLOAD)}
@@ -252,7 +291,8 @@ export function CheckpointScanScreen() {
                 />
                 {nextCode ? (
                   <Text style={[styles.demoNote, { color: palette.textMuted }]}>
-                    Printed under the QR. Demo: {nextStop?.label} is {nextCode}.
+                    Printed under the QR. Demo: {nextStop && !returning ? nextStop.label : 'the base station'}{' '}
+                    is {nextCode}.
                   </Text>
                 ) : null}
                 <GlassButton
@@ -324,10 +364,26 @@ export function CheckpointScanScreen() {
         </SafeWidget>
       ) : null}
 
+      {closing ? (
+        <SafeWidget name="CloseTrekSheet">
+          <CloseTrekSheet
+            trek={trek}
+            busy={isBusy}
+            errorMessage={lastError?.message ?? null}
+            onClose={(n) => void closeTrip(n)}
+            onCancel={() => {
+              clearError();
+              setClosing(false);
+            }}
+          />
+        </SafeWidget>
+      ) : null}
+
       {accepted && splitOpen ? (
         <SafeWidget name="SplitGroupSheet">
           <SplitGroupSheet
             members={trek.group.members}
+            scannerMemberId={scannerId}
             initialTurningBackIds={splitIds}
             onClose={() => setSplitOpen(false)}
             onConfirm={(ids) => {

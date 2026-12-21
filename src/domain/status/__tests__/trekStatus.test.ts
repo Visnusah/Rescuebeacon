@@ -95,6 +95,8 @@ function makeTrek(overrides: Partial<ActiveTrek> = {}): ActiveTrek {
     sos: null,
     returnTrip: null,
     splits: [],
+    scannerMemberId: null,
+    baseStationCode: 'SYB-01',
     ...overrides,
   };
 }
@@ -231,6 +233,8 @@ describe('computeTrekStatus — escalation ladder', () => {
         triggeredAt: iso(300),
         fromCheckpointId: 'cp_a',
         toCheckpointId: 'cp_b',
+        headcount: 3,
+        batteryPct: null,
         deliveryState: 'queued',
       },
     });

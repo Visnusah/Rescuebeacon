@@ -10,6 +10,7 @@ import type {
   ActiveTrek,
   BaseStation,
   DeliveryState,
+  GroupMember,
   PastTrekSummary,
   Route,
   TrekCheckIn,
@@ -19,6 +20,7 @@ import type {
 import type {
   CheckInInput,
   DeliveryInput,
+  EndTrekInput,
   ITrekRepository,
   RaiseSosInput,
   StartTrekInput,
@@ -29,11 +31,14 @@ import {
   reviseItineraryEta,
   validateSplit,
 } from '@/domain/status/checkpointScan';
+import { buildPastTrekSummary } from '@/domain/status/trekCompletion';
+import { getScannerMemberId, validateScannerHandoff } from '@/domain/status/trekGroup';
 import { getTrekProgress } from '@/domain/status/trekStatus';
 import {
   normalizeStationCode,
   parseRescueBeaconQr,
   validateStationCode,
+  validateMemberName,
   validateTrekDraft,
 } from '@/domain/validators/trek.validators';
 import {
@@ -49,7 +54,9 @@ const STORAGE_KEYS = {
   history: (userId: string) => `rb.demo.trek.history.v1.${userId}`,
 } as const;
 
-const DAY_MS = 24 * 60 * 60 * 1000;
+function baseStationCodeFor(stationId: string): string | null {
+  return DEMO_BASE_STATIONS.find((s) => s.id === stationId)?.manualCode ?? null;
+}
 
 function createId(prefix: string): string {
   const rand = Math.random().toString(36).slice(2, 10);
@@ -83,7 +90,20 @@ function normalizeActiveTrek(trek: ActiveTrek): ActiveTrek {
     departureShiftMinutes:
       typeof raw.departureShiftMinutes === 'number' ? raw.departureShiftMinutes : 0,
     statusPings: Array.isArray(raw.statusPings) ? raw.statusPings : [],
-    sos: raw.sos && typeof raw.sos === 'object' ? raw.sos : null,
+    sos:
+      raw.sos && typeof raw.sos === 'object'
+        ? {
+            ...raw.sos,
+            // Phase 3/4 SOS records predate the payload fields.
+            headcount: typeof raw.sos.headcount === 'number' ? raw.sos.headcount : raw.group.groupSize,
+            batteryPct: typeof raw.sos.batteryPct === 'number' ? raw.sos.batteryPct : null,
+          }
+        : null,
+    scannerMemberId: typeof raw.scannerMemberId === 'string' ? raw.scannerMemberId : null,
+    baseStationCode:
+      typeof raw.baseStationCode === 'string'
+        ? raw.baseStationCode
+        : baseStationCodeFor(raw.baseStationId),
     returnTrip: raw.returnTrip && typeof raw.returnTrip === 'object' ? raw.returnTrip : null,
     splits: Array.isArray(raw.splits) ? raw.splits : [],
     // Phase 3 demo check-ins predate direction/headcount fields.
@@ -252,6 +272,8 @@ class DemoTrekService implements ITrekRepository {
       sos: null,
       returnTrip: null,
       splits: [],
+      scannerMemberId: null,
+      baseStationCode: baseStationCodeFor(draft.baseStationId),
     };
 
     try {
@@ -262,7 +284,10 @@ class DemoTrekService implements ITrekRepository {
     }
   }
 
-  async endActiveTrek(userId: string): Promise<Result<PastTrekSummary, AppError>> {
+  async endActiveTrek(
+    userId: string,
+    input: EndTrekInput = {}
+  ): Promise<Result<PastTrekSummary, AppError>> {
     const activeRes = await this.getActiveTrek(userId);
     if (!activeRes.ok) return activeRes;
     const trek = activeRes.value;
@@ -270,26 +295,21 @@ class DemoTrekService implements ITrekRepository {
       return err(createAppError('TREK_NOT_ACTIVE', 'There is no active trek to end.'));
     }
 
-    const now = new Date();
-    const planned = trek.itinerary.plannedCheckpoints;
-    const lastEta = planned[planned.length - 1]?.etaISO;
-    const elapsedMs = Math.max(0, now.getTime() - new Date(trek.startedAt).getTime());
-    const summary: PastTrekSummary = {
-      id: trek.id,
-      routeId: trek.route.id,
-      routeName: trek.route.name,
-      startedAt: trek.startedAt,
-      endedAt: now.toISOString(),
-      durationDays: Math.max(1, Math.ceil(elapsedMs / DAY_MS)),
-      hikerCount: trek.group.groupSize,
-      status: lastEta && now.getTime() < new Date(lastEta).getTime() ? 'returned_early' : 'closed',
-    };
+    const summary = buildPastTrekSummary(trek, {
+      endedAt: input.at ?? new Date(),
+      membersBack: input.membersBack ?? null,
+      closedVia: input.closedVia ?? 'manual',
+    });
 
-    const historyRes = await this.listPastTreks(userId);
-    const history = historyRes.ok ? historyRes.value : [];
-    await safeStorage.setJson(STORAGE_KEYS.history(userId), [summary, ...history]);
-    await safeStorage.remove(STORAGE_KEYS.active(userId));
-    return ok(summary);
+    try {
+      const historyRes = await this.listPastTreks(userId);
+      const history = historyRes.ok ? historyRes.value.filter((p) => p.id !== summary.id) : [];
+      await safeStorage.setJson(STORAGE_KEYS.history(userId), [summary, ...history]);
+      await safeStorage.remove(STORAGE_KEYS.active(userId));
+      return ok(summary);
+    } catch (cause) {
+      return err(createAppError('STORAGE_ERROR', 'Unable to close the trek on this device.', { cause }));
+    }
   }
 
   // ── Phase 3: live status ────────────────────────────────────────────────
@@ -355,7 +375,7 @@ class DemoTrekService implements ITrekRepository {
       let splits = trek.splits;
       if (direction === 'split') {
         const ids = input.splitMemberIds ?? [];
-        const scanner = trek.group.members.find((m) => m.role === 'leader')?.id ?? null;
+        const scanner = getScannerMemberId(trek);
         const splitError = validateSplit(trek.group.members, ids, scanner);
         if (splitError) return invalid(splitError);
         const leaving = group.members.filter((m) => ids.includes(m.id));
@@ -427,6 +447,8 @@ class DemoTrekService implements ITrekRepository {
         triggeredAt: (input.at ?? new Date()).toISOString(),
         fromCheckpointId: input.fromCheckpointId,
         toCheckpointId: input.toCheckpointId,
+        headcount: Math.max(0, Math.round(input.headcount)),
+        batteryPct: input.batteryPct ?? null,
         deliveryState: deliveryStateFor(input.online),
       };
       return ok({ ...trek, sos });
@@ -459,6 +481,32 @@ class DemoTrekService implements ITrekRepository {
       sos: t.sos?.deliveryState === 'queued' ? { ...t.sos, deliveryState: 'delivered' } : t.sos,
       })
     );
+  }
+
+  // ── Phase 5: group ──────────────────────────────────────────────────────
+
+  async addTrekMember(userId: string, name: string): Promise<Result<ActiveTrek, AppError>> {
+    return this.updateActiveTrek(userId, (trek) => {
+      const issue = validateMemberName(name, trek.group.members);
+      if (issue) return err(createAppError('TREK_GROUP_INVALID', issue));
+      const member: GroupMember = {
+        id: createId('mbr'),
+        name: name.trim().replace(/\s+/g, ' '),
+        hasApp: false,
+        verifiedAtLastScan: false,
+        role: 'member',
+      };
+      const members = [...trek.group.members, member];
+      return ok({ ...trek, group: { ...trek.group, members, groupSize: members.length } });
+    });
+  }
+
+  async passScannerRole(userId: string, memberId: string): Promise<Result<ActiveTrek, AppError>> {
+    return this.updateActiveTrek(userId, (trek) => {
+      const issue = validateScannerHandoff(trek.group.members, getScannerMemberId(trek), memberId);
+      if (issue) return err(createAppError('TREK_GROUP_INVALID', issue));
+      return ok({ ...trek, scannerMemberId: memberId });
+    });
   }
 }
 
