@@ -1,0 +1,99 @@
+import type { DeclaredFitness, Group, Itinerary, Route } from './trek.entity';
+
+/**
+ * Phase 2 — "Start a Trek" entities.
+ * A BaseStation is the trailhead check-in desk whose master QR starts registration.
+ */
+export interface BaseStation {
+  readonly id: string;
+  readonly name: string;
+  readonly region: string;
+  /** Printed master QR payload: `rb:base:<stationId>` */
+  readonly qrCodePayload: string;
+  /** Short human-typeable code printed under the QR (e.g. `SYB-01`) */
+  readonly manualCode: string;
+  readonly elevationM: number;
+  readonly routeIds: readonly string[];
+}
+
+/** Membership state shown on Start a Trek 4 (Add Group). */
+export type DraftMemberStatus = 'leader' | 'joined' | 'unverified';
+
+export interface DraftGroupMember {
+  readonly id: string;
+  readonly name: string;
+  readonly hasApp: boolean;
+  readonly status: DraftMemberStatus;
+  readonly memberUserId?: string;
+}
+
+/**
+ * One editable plan row on Start a Trek 3 (Build Plan).
+ * `etaOffsetMinutes` counts from 00:00 on trek day 1, so 690 = Day 1 · 11:30 AM
+ * and 2,175 = Day 2 · 12:15 PM. A single integer keeps ordering checks trivial.
+ */
+export interface DraftPlannedStop {
+  readonly checkpointId: string;
+  readonly etaOffsetMinutes: number;
+  readonly isOvernightStop: boolean;
+}
+
+export interface TrekDraft {
+  readonly baseStationId: string | null;
+  readonly routeId: string | null;
+  readonly plannedStops: readonly DraftPlannedStop[];
+  readonly declaredFitness: DeclaredFitness;
+  readonly bufferNotes: string;
+  readonly groupCode: string;
+  readonly members: readonly DraftGroupMember[];
+  readonly isSolo: boolean;
+}
+
+/** The trek a user is currently on (created by "Hold to start trek"). */
+export interface ActiveTrek {
+  readonly id: string;
+  readonly userId: string;
+  readonly baseStationId: string;
+  readonly route: Route;
+  readonly group: Group;
+  readonly itinerary: Itinerary;
+  readonly groupCode: string;
+  readonly bufferNotes: string;
+  readonly emergencyContactName: string;
+  readonly startedAt: string;
+}
+
+export type PastTrekStatus = 'closed' | 'returned_early';
+
+export interface PastTrekSummary {
+  readonly id: string;
+  readonly routeId: string;
+  readonly routeName: string;
+  readonly startedAt: string;
+  readonly endedAt: string;
+  readonly durationDays: number;
+  readonly hikerCount: number;
+  readonly status: PastTrekStatus;
+}
+
+export const DECLARED_FITNESS_OPTIONS: readonly {
+  id: DeclaredFitness;
+  label: string;
+}[] = [
+  { id: 'casual', label: 'Casual' },
+  { id: 'steady', label: 'Steady' },
+  { id: 'fast', label: 'Fast' },
+];
+
+export function createEmptyTrekDraft(groupCode: string): TrekDraft {
+  return {
+    baseStationId: null,
+    routeId: null,
+    plannedStops: [],
+    declaredFitness: 'steady',
+    bufferNotes: '',
+    groupCode,
+    members: [],
+    isSolo: false,
+  };
+}

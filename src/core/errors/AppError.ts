@@ -1,0 +1,39 @@
+export type AppErrorCode =
+  | 'AUTH_INVALID_CREDENTIALS'
+  | 'AUTH_ACCOUNT_EXISTS'
+  | 'AUTH_ACCOUNT_NOT_FOUND'
+  | 'AUTH_OTP_INVALID'
+  | 'AUTH_OTP_EXPIRED'
+  | 'AUTH_OTP_LOCKED'
+  | 'AUTH_BIOMETRICS_UNAVAILABLE'
+  | 'AUTH_BIOMETRICS_CANCELLED'
+  | 'TREK_QR_INVALID'
+  | 'TREK_STATION_NOT_FOUND'
+  | 'TREK_ROUTE_NOT_FOUND'
+  | 'TREK_PLAN_INVALID'
+  | 'TREK_ALREADY_ACTIVE'
+  | 'TREK_NOT_ACTIVE'
+  | 'CAMERA_UNAVAILABLE'
+  | 'VALIDATION_ERROR'
+  | 'STORAGE_ERROR'
+  | 'UNEXPECTED_ERROR';
+
+export interface AppError {
+  readonly code: AppErrorCode;
+  readonly message: string;
+  readonly field?: string;
+  readonly cause?: unknown;
+}
+
+export function createAppError(
+  code: AppErrorCode,
+  message: string,
+  options?: { field?: string; cause?: unknown }
+): AppError {
+  return {
+    code,
+    message,
+    field: options?.field,
+    cause: options?.cause,
+  };
+}

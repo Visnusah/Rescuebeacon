@@ -1,98 +1,117 @@
-import * as Device from 'expo-device';
-import { Platform, StyleSheet } from 'react-native';
+import { useRouter } from 'expo-router';
+import React, { useEffect, useRef } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { SplashTrailGraphic } from '@/components/illustrations/OnboardingArtwork';
+import { AuroraBackground } from '@/components/layout/AuroraBackground';
+import { APP_CONFIG } from '@/core/config/env';
+import { SafeWidget } from '@/core/errors/SafeWidget';
+import { useAppTheme } from '@/core/theme/ThemeContext';
+import { useAuthStore } from '@/state/useAuthStore';
 
-import { AnimatedIcon } from '@/components/animated-icon';
-import { HintRow } from '@/components/hint-row';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { WebBadge } from '@/components/web-badge';
-import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
+export default function SplashRoute() {
+  const router = useRouter();
+  const { palette, reduceMotion } = useAppTheme();
+  const isHydrated = useAuthStore((s) => s.isHydrated);
+  const user = useAuthStore((s) => s.user);
+  const session = useAuthStore((s) => s.session);
+  const hasCompletedOnboarding = useAuthStore((s) => s.hasCompletedOnboarding);
+  const hasNavigatedRef = useRef(false);
 
-function getDevMenuHint() {
-  if (Platform.OS === 'web') {
-    return <ThemedText type="small">use browser devtools</ThemedText>;
-  }
-  if (Device.isDevice) {
-    return (
-      <ThemedText type="small">
-        shake device or press <ThemedText type="code">m</ThemedText> in terminal
-      </ThemedText>
-    );
-  }
-  const shortcut = Platform.OS === 'android' ? 'cmd+m (or ctrl+m)' : 'cmd+d';
+  const navigateNext = () => {
+    if (hasNavigatedRef.current || !isHydrated) return;
+    hasNavigatedRef.current = true;
+
+    if (user && session) {
+      router.replace('/(app)/(tabs)');
+      return;
+    }
+
+    if (hasCompletedOnboarding) {
+      router.replace('/(auth)/login');
+      return;
+    }
+
+    router.replace('/(auth)/onboarding');
+  };
+
+  useEffect(() => {
+    if (!isHydrated) return;
+    const timer = setTimeout(navigateNext, APP_CONFIG.splash.minDisplayMs);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isHydrated, user, session, hasCompletedOnboarding]);
+
   return (
-    <ThemedText type="small">
-      press <ThemedText type="code">{shortcut}</ThemedText>
-    </ThemedText>
-  );
-}
+    <AuroraBackground>
+      <Pressable style={styles.pressable} onPress={navigateNext}>
+        <SafeAreaView style={styles.container}>
+          <Animated.View
+            entering={reduceMotion ? undefined : FadeIn.duration(550)}
+            style={styles.centerBlock}
+          >
+            <SafeWidget name="SplashTrailGraphic" silent>
+              <SplashTrailGraphic />
+            </SafeWidget>
 
-export default function HomeScreen() {
-  return (
-    <ThemedView style={styles.container}>
-      <SafeAreaView style={styles.safeArea}>
-        <ThemedView style={styles.heroSection}>
-          <AnimatedIcon />
-          <ThemedText type="title" style={styles.title}>
-            Welcome to&nbsp;Expo
-          </ThemedText>
-        </ThemedView>
+            <Animated.View
+              entering={reduceMotion ? undefined : FadeInDown.delay(150).duration(450)}
+              style={styles.brandText}
+            >
+              <Text style={[styles.title, { color: palette.textPrimary }]}>
+                {APP_CONFIG.appName}
+              </Text>
+              <Text style={[styles.subtitle, { color: palette.textSecondary }]}>
+                {APP_CONFIG.tagline}
+              </Text>
+            </Animated.View>
+          </Animated.View>
 
-        <ThemedText type="code" style={styles.code}>
-          get started
-        </ThemedText>
-
-        <ThemedView type="backgroundElement" style={styles.stepContainer}>
-          <HintRow
-            title="Try editing"
-            hint={<ThemedText type="code">src/app/index.tsx</ThemedText>}
-          />
-          <HintRow title="Dev tools" hint={getDevMenuHint()} />
-          <HintRow
-            title="Fresh start"
-            hint={<ThemedText type="code">npm run reset-project</ThemedText>}
-          />
-        </ThemedView>
-
-        {Platform.OS === 'web' && <WebBadge />}
-      </SafeAreaView>
-    </ThemedView>
+          <View style={styles.footer}>
+            <Text style={[styles.footerHint, { color: palette.textMuted }]}>
+              Tap anywhere to continue
+            </Text>
+          </View>
+        </SafeAreaView>
+      </Pressable>
+    </AuroraBackground>
   );
 }
 
 const styles = StyleSheet.create({
+  pressable: {
+    flex: 1,
+  },
   container: {
     flex: 1,
-    justifyContent: 'center',
-    flexDirection: 'row',
+    justifyContent: 'space-between',
+    paddingHorizontal: 24,
   },
-  safeArea: {
+  centerBlock: {
     flex: 1,
-    paddingHorizontal: Spacing.four,
-    alignItems: 'center',
-    gap: Spacing.three,
-    paddingBottom: BottomTabInset + Spacing.three,
-    maxWidth: MaxContentWidth,
-  },
-  heroSection: {
     alignItems: 'center',
     justifyContent: 'center',
-    flex: 1,
-    paddingHorizontal: Spacing.four,
-    gap: Spacing.four,
+    gap: 18,
+  },
+  brandText: {
+    alignItems: 'center',
+    gap: 8,
   },
   title: {
-    textAlign: 'center',
+    fontSize: 34,
+    fontWeight: '800',
+    letterSpacing: -0.6,
   },
-  code: {
-    textTransform: 'uppercase',
+  subtitle: {
+    fontSize: 16,
+    fontWeight: '400',
   },
-  stepContainer: {
-    gap: Spacing.three,
-    alignSelf: 'stretch',
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.four,
-    borderRadius: Spacing.four,
+  footer: {
+    alignItems: 'center',
+    paddingBottom: 16,
+  },
+  footerHint: {
+    fontSize: 12,
   },
 });
