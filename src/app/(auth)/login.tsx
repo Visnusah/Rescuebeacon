@@ -17,12 +17,15 @@ import { GlassButton } from '@/components/inputs/GlassButton';
 import { GlassTextInput } from '@/components/inputs/GlassTextInput';
 import { AuroraBackground } from '@/components/layout/AuroraBackground';
 import { GlassCard } from '@/components/layout/GlassCard';
+import { APP_CONFIG } from '@/core/config/env';
 import { SafeWidget } from '@/core/errors/SafeWidget';
 import { safeBiometrics } from '@/core/platform/biometrics';
 import { safeHaptics } from '@/core/platform/haptics';
 import { useAppTheme } from '@/core/theme/ThemeContext';
 import { validateEmail } from '@/domain/validators/auth.validators';
 import { useAuthStore } from '@/state/useAuthStore';
+
+const IS_DEMO = APP_CONFIG.authMode === 'demo';
 
 export default function LoginRoute() {
   const router = useRouter();
@@ -163,13 +166,15 @@ export default function LoginRoute() {
                       loading={isBusy}
                     />
 
-                    <GlassButton
-                      label={`Use ${biometricLabel}`}
-                      variant="secondary"
-                      onPress={handleFaceId}
-                      disabled={isBusy}
-                      leftIcon={<ScanFace size={19} color={palette.accent} />}
-                    />
+                    {IS_DEMO ? (
+                      <GlassButton
+                        label={`Use ${biometricLabel}`}
+                        variant="secondary"
+                        onPress={handleFaceId}
+                        disabled={isBusy}
+                        leftIcon={<ScanFace size={19} color={palette.accent} />}
+                      />
+                    ) : null}
                   </View>
 
                   <Pressable
@@ -188,16 +193,18 @@ export default function LoginRoute() {
               </GlassCard>
             </SafeWidget>
 
-            {/* Helpful Demo Quick-Fill Banner for Expo Go testing */}
-            <SafeWidget name="DemoAccountHint" silent>
-              <DemoNoticeBanner
-                tone="info"
-                title="Demo hiker ready"
-                subtitle="aarav.khadka@trailmail.org · AlpineRidge#42"
-                actionLabel="Fill"
-                onAction={fillDemoCredentials}
-              />
-            </SafeWidget>
+            {/* Demo quick-fill only exists in offline demo mode; real accounts never see it. */}
+            {IS_DEMO ? (
+              <SafeWidget name="DemoAccountHint" silent>
+                <DemoNoticeBanner
+                  tone="info"
+                  title="Demo hiker ready"
+                  subtitle="aarav.khadka@trailmail.org · AlpineRidge#42"
+                  actionLabel="Fill"
+                  onAction={fillDemoCredentials}
+                />
+              </SafeWidget>
+            ) : null}
 
             <View style={styles.footerRow}>
               <Text style={[styles.footerText, { color: palette.textSecondary }]}>

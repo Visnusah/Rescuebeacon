@@ -90,7 +90,11 @@ export default function RegisterRoute() {
       return setLocalError('Password must be at least 8 characters.');
     }
 
-    const challenge = await requestOtp(draft.account.email, 'email_verification');
+    const challenge = await requestOtp(
+      draft.account.email,
+      'email_verification',
+      draft.account.password
+    );
     if (!challenge) {
       void safeHaptics.error();
       return;
@@ -107,16 +111,21 @@ export default function RegisterRoute() {
     setStep(2);
   };
 
-  // Step 2 -> Step 3: verify demo 6-digit OTP
+  // Firebase mode emails a verification link instead of a 6-digit code.
+  const linkMode = draft.otpChallenge?.delivery === 'link';
+
+  // Step 2 -> Step 3: verify the 6-digit code (demo) or check the link was opened (Firebase)
   const handleStep2Verify = async () => {
     clearError();
     setLocalError(null);
 
-    const formatErr = validateOtpCode(otpCode);
-    if (formatErr) return setLocalError(formatErr);
+    if (!linkMode) {
+      const formatErr = validateOtpCode(otpCode);
+      if (formatErr) return setLocalError(formatErr);
+    }
 
     if (!draft.otpChallenge) {
-      return setLocalError('Verification session missing. Tap Resend code.');
+      return setLocalError('Verification session missing. Go back and continue again.');
     }
 
     const verified = await verifyOtp({
@@ -281,7 +290,9 @@ export default function RegisterRoute() {
                         Verify your email
                       </Text>
                       <Text style={[styles.subtitle, { color: palette.textSecondary }]}>
-                        Enter the 6-digit code sent via Resend to {draft.account.email}.
+                        {linkMode
+                          ? `We sent a verification link to ${draft.account.email}. Open it (check spam too), then come back and tap “I’ve verified”.`
+                          : `Enter the 6-digit code sent via Resend to ${draft.account.email}.`}
                       </Text>
                     </View>
 
@@ -289,13 +300,15 @@ export default function RegisterRoute() {
                       <DemoNoticeBanner tone="error" title={activeError} />
                     ) : null}
 
-                    <OtpInput
-                      value={otpCode}
-                      onChange={(code) => {
-                        setOtpCode(code);
-                        if (localError) setLocalError(null);
-                      }}
-                    />
+                    {linkMode ? null : (
+                      <OtpInput
+                        value={otpCode}
+                        onChange={(code) => {
+                          setOtpCode(code);
+                          if (localError) setLocalError(null);
+                        }}
+                      />
+                    )}
 
                     {draft.otpChallenge?.demoHintCode ? (
                       <DemoNoticeBanner
@@ -325,7 +338,9 @@ export default function RegisterRoute() {
                           ]}
                         >
                           {countdown.isReady
-                            ? 'Resend code'
+                            ? linkMode
+                              ? 'Resend link'
+                              : 'Resend code'
                             : `Resend available in ${countdown.formatted}`}
                         </Text>
                       </Pressable>
@@ -346,10 +361,10 @@ export default function RegisterRoute() {
 
                     <View style={styles.ctaSpacerLarge}>
                       <GlassButton
-                        label="Verify & continue"
+                        label={linkMode ? 'I’ve verified — continue' : 'Verify & continue'}
                         onPress={handleStep2Verify}
                         loading={isBusy}
-                        disabled={otpCode.length < 6}
+                        disabled={!linkMode && otpCode.length < 6}
                       />
                     </View>
                   </View>

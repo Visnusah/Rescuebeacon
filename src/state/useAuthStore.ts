@@ -37,7 +37,11 @@ interface AuthStoreState {
   ) => void;
   resetRegistrationDraft: () => void;
 
-  requestOtp: (email: string, purpose: OtpPurpose) => Promise<OtpChallenge | null>;
+  requestOtp: (
+    email: string,
+    purpose: OtpPurpose,
+    password?: string
+  ) => Promise<OtpChallenge | null>;
   verifyOtp: (params: {
     challengeId: string;
     email: string;
@@ -146,9 +150,9 @@ export const useAuthStore = create<AuthStoreState>((set, get) => ({
   resetRegistrationDraft: () =>
     set({ registrationDraft: createEmptyRegistrationDraft(), lastError: null }),
 
-  requestOtp: async (email, purpose) => {
+  requestOtp: async (email, purpose, password) => {
     set({ isBusy: true, lastError: null });
-    const res = await authRepository.requestOtp({ email, purpose });
+    const res = await authRepository.requestOtp({ email, purpose, password });
     if (res.ok) {
       set({ isBusy: false });
       return res.value;

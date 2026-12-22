@@ -1,0 +1,442 @@
+import {
+  createUserWithEmailAndPassword,
+  reload,
+  sendEmailVerification,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
+  signOut as firebaseSignOut,
+  updateProfile,
+  type User as FirebaseUser,
+} from 'firebase/auth';
+import { APP_CONFIG } from '@/core/config/env';
+import { createAppError, type AppError } from '@/core/errors/AppError';
+import { safeBiometrics } from '@/core/platform/biometrics';
+import { getFirebaseAuth } from '@/core/platform/firebase';
+import { safeStorage } from '@/core/platform/storage';
+import { err, ok, type Result } from '@/core/result/Result';
+import type {
+  AuthSession,
+  AuthStateSnapshot,
+  LoginInput,
+  OtpChallenge,
+  OtpPurpose,
+  RegistrationDraft,
+  User,
+} from '@/domain/entities';
+import type { IAuthRepository, SignInResponse } from '@/domain/repositories/auth.repository';
+import {
+  evaluatePasswordStrength,
+  normalizeEmail,
+  validateEmail,
+  validateFullName,
+} from '@/domain/validators/auth.validators';
+import {
+  applySafetyProfileEdit,
+  validateSafetyProfileEdit,
+  type SafetyProfileEditInput,
+} from '@/domain/validators/profile.validators';
+import { apiRequest } from '@/services/api/apiClient';
+import { mapFirebaseAuthError } from './firebaseErrors';
+
+const STORAGE_KEYS = {
+  /** Last profile fetched from the API — lets a signed-in hiker open the app with no signal. */
+  cachedUser: 'rb.fb.user.v1',
+  onboardingDone: 'rb.onboarding.done.v1',
+} as const;
+
+const LINK_VALID_HOURS = 24;
+
+interface UserResponse {
+  readonly user: User;
+}
+
+async function buildSession(fbUser: FirebaseUser, userId: string): Promise<AuthSession> {
+  try {
+    const token = await fbUser.getIdTokenResult();
+    return {
+      sessionId: `fb_${fbUser.uid}`,
+      userId,
+      mode: 'firebase',
+      accessToken: token.token,
+      issuedAt: new Date(token.issuedAtTime).toISOString(),
+      expiresAt: new Date(token.expirationTime).toISOString(),
+    };
+  } catch {
+    // Offline with an expired token: the SDK refreshes it once signal returns.
+    const now = new Date().toISOString();
+    return {
+      sessionId: `fb_${fbUser.uid}`,
+      userId,
+      mode: 'firebase',
+      accessToken: '',
+      issuedAt: now,
+      expiresAt: now,
+    };
+  }
+}
+
+function linkChallenge(email: string, purpose: OtpPurpose, uid: string): OtpChallenge {
+  const now = Date.now();
+  return {
+    challengeId: `fb_${purpose}_${uid}_${now.toString(36)}`,
+    email,
+    purpose,
+    delivery: 'link',
+    codeLength: 6,
+    expiresAt: new Date(now + LINK_VALID_HOURS * 3_600_000).toISOString(),
+    resendAvailableAt: new Date(now + APP_CONFIG.otp.resendCooldownSeconds * 1000).toISOString(),
+    attemptsRemaining: APP_CONFIG.otp.maxAttempts,
+  };
+}
+
+/**
+ * Real accounts: Firebase Auth for identity, the RescueBeacon API (MongoDB) for the profile.
+ * Email verification and password reset use Firebase's email links, so no email service or
+ * service-account key is needed yet.
+ */
+class FirebaseAuthService implements IAuthRepository {
+  private async fetchProfile(
+    fbUser: FirebaseUser,
+    forceRefresh = false
+  ): Promise<Result<User, AppError>> {
+    let idToken: string;
+    try {
+      idToken = await fbUser.getIdToken(forceRefresh);
+    } catch (error) {
+      return err(mapFirebaseAuthError(error));
+    }
+    const res = await apiRequest<UserResponse>('/v1/me', { idToken });
+    return res.ok ? ok(res.value.user) : res;
+  }
+
+  private async signedIn(fbUser: FirebaseUser, user: User): Promise<SignInResponse> {
+    await Promise.all([
+      safeStorage.setJson(STORAGE_KEYS.cachedUser, user),
+      safeStorage.setString(STORAGE_KEYS.onboardingDone, 'true'),
+    ]);
+    return { user, session: await buildSession(fbUser, user.id) };
+  }
+
+  async hydrateSession(): Promise<Result<AuthStateSnapshot, AppError>> {
+    const hasCompletedOnboarding =
+      (await safeStorage.getString(STORAGE_KEYS.onboardingDone)) === 'true';
+    const signedOut = ok({ user: null, session: null, hasCompletedOnboarding });
+
+    try {
+      const auth = getFirebaseAuth();
+      await auth.authStateReady();
+      const fbUser = auth.currentUser;
+      if (!fbUser) return signedOut;
+
+      const remote = await this.fetchProfile(fbUser);
+      if (remote.ok) {
+        const { user, session } = await this.signedIn(fbUser, remote.value);
+        return ok({ user, session, hasCompletedOnboarding: true });
+      }
+
+      if (
+        remote.error.code === 'AUTH_PROFILE_MISSING' ||
+        remote.error.code === 'AUTH_SESSION_EXPIRED'
+      ) {
+        // Half-finished sign-up or revoked sign-in: start clean at the login screen.
+        await this.signOut();
+        return signedOut;
+      }
+
+      // No signal / server down: trust the profile cached on this phone for the same account.
+      const cached = await safeStorage.getJson<User>(STORAGE_KEYS.cachedUser);
+      if (cached && cached.firebaseUid === fbUser.uid) {
+        return ok({
+          user: cached,
+          session: await buildSession(fbUser, cached.id),
+          hasCompletedOnboarding: true,
+        });
+      }
+      return signedOut;
+    } catch (cause) {
+      return err(createAppError('UNEXPECTED_ERROR', 'Could not restore your sign-in.', { cause }));
+    }
+  }
+
+  async markOnboardingComplete(): Promise<Result<void, AppError>> {
+    await safeStorage.setString(STORAGE_KEYS.onboardingDone, 'true');
+    return ok(undefined);
+  }
+
+  async resetOnboardingForDemo(): Promise<Result<void, AppError>> {
+    await safeStorage.remove(STORAGE_KEYS.onboardingDone);
+    return ok(undefined);
+  }
+
+  async signIn(input: LoginInput): Promise<Result<SignInResponse, AppError>> {
+    const emailError = validateEmail(input.email);
+    if (emailError) return err(createAppError('VALIDATION_ERROR', emailError, { field: 'email' }));
+    if (!input.password) {
+      return err(
+        createAppError('VALIDATION_ERROR', 'Please enter your password.', { field: 'password' })
+      );
+    }
+
+    let fbUser: FirebaseUser;
+    try {
+      const cred = await signInWithEmailAndPassword(
+        getFirebaseAuth(),
+        normalizeEmail(input.email),
+        input.password
+      );
+      fbUser = cred.user;
+    } catch (error) {
+      return err(mapFirebaseAuthError(error));
+    }
+
+    const profile = await this.fetchProfile(fbUser);
+    if (!profile.ok) {
+      await this.signOut();
+      if (profile.error.code === 'AUTH_PROFILE_MISSING') {
+        return err(
+          createAppError(
+            'AUTH_PROFILE_MISSING',
+            'You haven’t finished creating your account. Tap Create account and use the same email and password to finish.'
+          )
+        );
+      }
+      return profile;
+    }
+    return ok(await this.signedIn(fbUser, profile.value));
+  }
+
+  async signInWithBiometrics(): Promise<Result<SignInResponse, AppError>> {
+    const { label } = await safeBiometrics.getAvailability();
+    return err(
+      createAppError(
+        'AUTH_BIOMETRICS_UNAVAILABLE',
+        `${label} sign-in isn’t available for online accounts yet. Log in with your email and password — you’ll stay signed in on this phone.`
+      )
+    );
+  }
+
+  async signOut(): Promise<Result<void, AppError>> {
+    try {
+      await firebaseSignOut(getFirebaseAuth());
+    } catch {
+      // Signing out locally must never fail the UI.
+    }
+    await safeStorage.remove(STORAGE_KEYS.cachedUser);
+    return ok(undefined);
+  }
+
+  async updateSafetyProfile(
+    userId: string,
+    input: SafetyProfileEditInput
+  ): Promise<Result<User, AppError>> {
+    const errors = validateSafetyProfileEdit(input);
+    const firstError = errors ? Object.values(errors)[0] : null;
+    if (firstError) return err(createAppError('VALIDATION_ERROR', firstError));
+
+    const fbUser = getFirebaseAuth().currentUser;
+    const cached = await safeStorage.getJson<User>(STORAGE_KEYS.cachedUser);
+    if (!fbUser || !cached || cached.id !== userId) {
+      return err(createAppError('AUTH_SESSION_EXPIRED', 'Sign in again to edit your profile.'));
+    }
+
+    let idToken: string;
+    try {
+      idToken = await fbUser.getIdToken();
+    } catch (error) {
+      return err(mapFirebaseAuthError(error));
+    }
+    const res = await apiRequest<UserResponse>('/v1/me/safety-profile', {
+      method: 'PATCH',
+      idToken,
+      body: { safetyProfile: applySafetyProfileEdit(cached.safetyProfile, input) },
+    });
+    if (!res.ok) {
+      return res.error.code === 'NETWORK_UNAVAILABLE'
+        ? err(
+            createAppError(
+              'NETWORK_UNAVAILABLE',
+              'No connection — profile changes need signal to save.'
+            )
+          )
+        : res;
+    }
+    await safeStorage.setJson(STORAGE_KEYS.cachedUser, res.value.user);
+    return ok(res.value.user);
+  }
+
+  async requestOtp(params: {
+    email: string;
+    purpose: OtpPurpose;
+    password?: string;
+  }): Promise<Result<OtpChallenge, AppError>> {
+    const emailError = validateEmail(params.email);
+    if (emailError) return err(createAppError('VALIDATION_ERROR', emailError, { field: 'email' }));
+    const email = normalizeEmail(params.email);
+    const auth = getFirebaseAuth();
+
+    if (params.purpose === 'password_reset') {
+      try {
+        await sendPasswordResetEmail(auth, email);
+        return ok(linkChallenge(email, 'password_reset', 'reset'));
+      } catch (error) {
+        return err(mapFirebaseAuthError(error));
+      }
+    }
+
+    // Resend for the account this sign-up already created.
+    const current = auth.currentUser;
+    if (current && current.email?.toLowerCase() === email) {
+      try {
+        if (!current.emailVerified) await sendEmailVerification(current);
+        return ok(linkChallenge(email, 'email_verification', current.uid));
+      } catch (error) {
+        return err(mapFirebaseAuthError(error));
+      }
+    }
+
+    if (!params.password) {
+      return err(
+        createAppError('VALIDATION_ERROR', 'Enter a password first.', { field: 'password' })
+      );
+    }
+
+    let fbUser: FirebaseUser;
+    try {
+      fbUser = (await createUserWithEmailAndPassword(auth, email, params.password)).user;
+    } catch (error) {
+      const mapped = mapFirebaseAuthError(error);
+      if (mapped.code !== 'AUTH_ACCOUNT_EXISTS') return err(mapped);
+      // Same email + password as an unfinished sign-up → let them resume it.
+      const resumed = await this.resumeUnfinishedSignUp(email, params.password);
+      if (!resumed) return err(mapped);
+      fbUser = resumed;
+    }
+
+    try {
+      if (!fbUser.emailVerified) await sendEmailVerification(fbUser);
+    } catch (error) {
+      return err(mapFirebaseAuthError(error));
+    }
+    return ok(linkChallenge(email, 'email_verification', fbUser.uid));
+  }
+
+  /** Signs in to an existing Firebase account that has no RescueBeacon profile yet. */
+  private async resumeUnfinishedSignUp(
+    email: string,
+    password: string
+  ): Promise<FirebaseUser | null> {
+    try {
+      const fbUser = (await signInWithEmailAndPassword(getFirebaseAuth(), email, password)).user;
+      const profile = await this.fetchProfile(fbUser);
+      if (!profile.ok && profile.error.code === 'AUTH_PROFILE_MISSING') return fbUser;
+      await this.signOut();
+      return null;
+    } catch {
+      return null;
+    }
+  }
+
+  async verifyOtp(params: {
+    challengeId: string;
+    email: string;
+    purpose: OtpPurpose;
+    code: string;
+  }): Promise<Result<void, AppError>> {
+    if (params.purpose === 'password_reset') return ok(undefined);
+
+    const fbUser = getFirebaseAuth().currentUser;
+    if (!fbUser) {
+      return err(
+        createAppError(
+          'AUTH_SESSION_EXPIRED',
+          'Your sign-up session ended. Go back and start again.'
+        )
+      );
+    }
+    try {
+      await reload(fbUser);
+      if (!fbUser.emailVerified) {
+        return err(
+          createAppError(
+            'AUTH_EMAIL_NOT_VERIFIED',
+            'Not verified yet. Open the link in the email we sent (check spam), then tap again.'
+          )
+        );
+      }
+      // Refresh the ID token so the server sees email_verified = true.
+      await fbUser.getIdToken(true);
+      return ok(undefined);
+    } catch (error) {
+      return err(mapFirebaseAuthError(error));
+    }
+  }
+
+  async completeRegistration(draft: RegistrationDraft): Promise<Result<SignInResponse, AppError>> {
+    const nameError = validateFullName(draft.account.fullName);
+    if (nameError) {
+      return err(createAppError('VALIDATION_ERROR', nameError, { field: 'fullName' }));
+    }
+    if (!evaluatePasswordStrength(draft.account.password).isAcceptable) {
+      return err(createAppError('VALIDATION_ERROR', 'Password must be at least 8 characters.'));
+    }
+    if (!draft.emailVerified) {
+      return err(createAppError('AUTH_EMAIL_NOT_VERIFIED', 'Verify your email before finishing.'));
+    }
+    if (!draft.consent.shareCheckpointLogsWithWard) {
+      return err(
+        createAppError(
+          'VALIDATION_ERROR',
+          'Checkpoint log sharing with ward coordinators is required for trek safety.'
+        )
+      );
+    }
+
+    const fbUser = getFirebaseAuth().currentUser;
+    if (!fbUser) {
+      return err(
+        createAppError(
+          'AUTH_SESSION_EXPIRED',
+          'Your sign-up session ended. Go back and start again.'
+        )
+      );
+    }
+
+    const fullName = draft.account.fullName.trim();
+    try {
+      await updateProfile(fbUser, { displayName: fullName });
+    } catch {
+      // Display name is cosmetic; the profile below is what matters.
+    }
+
+    let idToken: string;
+    try {
+      idToken = await fbUser.getIdToken();
+    } catch (error) {
+      return err(mapFirebaseAuthError(error));
+    }
+    const res = await apiRequest<UserResponse>('/v1/me', {
+      method: 'POST',
+      idToken,
+      body: {
+        fullName,
+        safetyProfile: {
+          ...draft.safetyProfile,
+          bloodType: draft.safetyProfile.bloodType ?? null,
+          medicalNotes: draft.safetyProfile.medicalNotes ?? null,
+        },
+        consent: { ...draft.consent, policyVersion: APP_CONFIG.policyVersion },
+      },
+    });
+    if (!res.ok) return res;
+    return ok(await this.signedIn(fbUser, res.value.user));
+  }
+
+  async resetPassword(): Promise<Result<void, AppError>> {
+    // Firebase resets passwords from its emailed link; the app never sets it directly.
+    return err(
+      createAppError('VALIDATION_ERROR', 'Use the link in the reset email to choose a new password.')
+    );
+  }
+}
+
+export const firebaseAuthService = new FirebaseAuthService();

@@ -52,6 +52,8 @@ export default function ForgotPasswordRoute() {
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [localError, setLocalError] = useState<string | null>(null);
+  // Firebase mode emails a reset link: the new password is chosen on Firebase's page.
+  const linkMode = APP_CONFIG.authMode === 'firebase';
 
   const countdown = useCountdown(APP_CONFIG.otp.resendCooldownSeconds);
 
@@ -192,7 +194,9 @@ export default function ForgotPasswordRoute() {
                         Forgot password
                       </Text>
                       <Text style={[styles.subtitle, { color: palette.textSecondary }]}>
-                        Enter your account email and we will send a 6-digit recovery code.
+                        {linkMode
+                          ? 'Enter your account email and we will send a link to choose a new password.'
+                          : 'Enter your account email and we will send a 6-digit recovery code.'}
                       </Text>
                     </View>
 
@@ -211,20 +215,22 @@ export default function ForgotPasswordRoute() {
                       textContentType="emailAddress"
                     />
 
-                    <DemoNoticeBanner
-                      tone="info"
-                      title="Testing with the demo account?"
-                      subtitle="Use aarav.khadka@trailmail.org or any email you registered."
-                      actionLabel="Use demo"
-                      onAction={() => {
-                        setLocalError(null);
-                        setEmail('aarav.khadka@trailmail.org');
-                      }}
-                    />
+                    {linkMode ? null : (
+                      <DemoNoticeBanner
+                        tone="info"
+                        title="Testing with the demo account?"
+                        subtitle="Use aarav.khadka@trailmail.org or any email you registered."
+                        actionLabel="Use demo"
+                        onAction={() => {
+                          setLocalError(null);
+                          setEmail('aarav.khadka@trailmail.org');
+                        }}
+                      />
+                    )}
 
                     <View style={styles.ctaSpacer}>
                       <GlassButton
-                        label="Send recovery code"
+                        label={linkMode ? 'Send reset link' : 'Send recovery code'}
                         onPress={handleRequestCode}
                         loading={isBusy}
                       />
@@ -239,7 +245,9 @@ export default function ForgotPasswordRoute() {
                         Check your email
                       </Text>
                       <Text style={[styles.subtitle, { color: palette.textSecondary }]}>
-                        Enter the 6-digit recovery code sent to {normalizeEmail(email)}.
+                        {linkMode
+                          ? `If an account exists for ${normalizeEmail(email)}, a reset link is on its way. Open it, choose a new password, then log in here. Check spam if it doesn’t arrive.`
+                          : `Enter the 6-digit recovery code sent to ${normalizeEmail(email)}.`}
                       </Text>
                     </View>
 
@@ -247,13 +255,15 @@ export default function ForgotPasswordRoute() {
                       <DemoNoticeBanner tone="error" title={activeError} />
                     ) : null}
 
-                    <OtpInput
-                      value={otpCode}
-                      onChange={(code) => {
-                        setOtpCode(code);
-                        if (localError) setLocalError(null);
-                      }}
-                    />
+                    {linkMode ? null : (
+                      <OtpInput
+                        value={otpCode}
+                        onChange={(code) => {
+                          setOtpCode(code);
+                          if (localError) setLocalError(null);
+                        }}
+                      />
+                    )}
 
                     {challenge?.demoHintCode ? (
                       <DemoNoticeBanner
@@ -283,7 +293,9 @@ export default function ForgotPasswordRoute() {
                           ]}
                         >
                           {countdown.isReady
-                            ? 'Resend code'
+                            ? linkMode
+                              ? 'Resend link'
+                              : 'Resend code'
                             : `Resend available in ${countdown.formatted}`}
                         </Text>
                       </Pressable>
@@ -296,12 +308,24 @@ export default function ForgotPasswordRoute() {
                     </View>
 
                     <View style={styles.ctaSpacer}>
-                      <GlassButton
-                        label="Verify code"
-                        onPress={handleVerifyResetOtp}
-                        loading={isBusy}
-                        disabled={otpCode.length < 6}
-                      />
+                      {linkMode ? (
+                        <GlassButton
+                          label="Back to log in"
+                          onPress={() =>
+                            router.replace({
+                              pathname: '/(auth)/login',
+                              params: { email: normalizeEmail(email) },
+                            })
+                          }
+                        />
+                      ) : (
+                        <GlassButton
+                          label="Verify code"
+                          onPress={handleVerifyResetOtp}
+                          loading={isBusy}
+                          disabled={otpCode.length < 6}
+                        />
+                      )}
                     </View>
                   </View>
                 ) : null}

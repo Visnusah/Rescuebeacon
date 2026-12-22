@@ -36,9 +36,15 @@ export interface IAuthRepository {
     input: SafetyProfileEditInput
   ): Promise<Result<User, AppError>>;
 
+  /**
+   * Starts email verification or a password reset. Firebase mode creates the account here
+   * (so `password` is required for 'email_verification') and sends a link instead of a code;
+   * the returned challenge's `delivery` tells the screen which UI to show.
+   */
   requestOtp(params: {
     email: string;
     purpose: OtpPurpose;
+    password?: string;
   }): Promise<Result<OtpChallenge, AppError>>;
 
   verifyOtp(params: {

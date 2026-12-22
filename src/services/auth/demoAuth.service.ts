@@ -319,6 +319,7 @@ class DemoAuthService implements IAuthRepository {
       challengeId: createId('otp'),
       email: normalized,
       purpose: params.purpose,
+      delivery: 'code',
       codeLength: 6,
       expiresAt: new Date(now + APP_CONFIG.otp.expiryMinutes * 60 * 1000).toISOString(),
       resendAvailableAt: new Date(now + APP_CONFIG.otp.resendCooldownSeconds * 1000).toISOString(),

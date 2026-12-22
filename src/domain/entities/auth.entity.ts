@@ -10,6 +10,9 @@ export type AuthProviderMode = 'demo' | 'firebase';
 
 export type OtpPurpose = 'email_verification' | 'password_reset';
 
+/** 'code' = 6-digit code typed in the app (demo); 'link' = email link (Firebase). */
+export type OtpDelivery = 'code' | 'link';
+
 export interface AuthSession {
   readonly sessionId: string;
   readonly userId: string;
@@ -23,6 +26,7 @@ export interface OtpChallenge {
   readonly challengeId: string;
   readonly email: string;
   readonly purpose: OtpPurpose;
+  readonly delivery: OtpDelivery;
   readonly codeLength: 6;
   readonly expiresAt: string;
   readonly resendAvailableAt: string;
