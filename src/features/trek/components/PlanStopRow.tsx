@@ -86,7 +86,7 @@ export function PlanStopRow({
                     : { borderColor: palette.borderStrong },
                 ]}
               >
-                {stop.isOvernightStop ? <Check size={15} color="#FFFFFF" strokeWidth={3} /> : null}
+                {stop.isOvernightStop ? <Check size={15} color={palette.accentText} strokeWidth={3} /> : null}
               </View>
               <Text
                 style={[

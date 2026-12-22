@@ -1,289 +1,108 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { ScanFace } from 'lucide-react-native';
-import React, { useEffect, useState } from 'react';
-import {
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import React, { useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { DemoNoticeBanner } from '@/components/feedback/DemoNoticeBanner';
-import { BeaconBadge } from '@/components/illustrations/BeaconBadge';
+import { ScenePanel } from '@/components/illustrations/cartoon/ScenePanel';
+import { TrailWalkScene } from '@/components/illustrations/cartoon/scenes';
+import { HandMark } from '@/components/illustrations/HandMark';
 import { GlassButton } from '@/components/inputs/GlassButton';
-import { GlassTextInput } from '@/components/inputs/GlassTextInput';
-import { AuroraBackground } from '@/components/layout/AuroraBackground';
-import { GlassCard } from '@/components/layout/GlassCard';
-import { APP_CONFIG } from '@/core/config/env';
+import { Screen } from '@/components/layout/Screen';
+import { SheetSlot } from '@/components/layout/SheetHost';
 import { SafeWidget } from '@/core/errors/SafeWidget';
-import { safeBiometrics } from '@/core/platform/biometrics';
 import { safeHaptics } from '@/core/platform/haptics';
 import { useAppTheme } from '@/core/theme/ThemeContext';
-import { validateEmail } from '@/domain/validators/auth.validators';
+import { Radii, TouchTargets } from '@/core/theme/tokens';
+import { GoogleButton } from '@/features/auth/components/GoogleButton';
+import { LoginSheet } from '@/features/auth/components/LoginSheet';
 import { useAuthStore } from '@/state/useAuthStore';
 
-const IS_DEMO = APP_CONFIG.authMode === 'demo';
-
+/** Welcome screen. Logging in happens in a sheet over it. */
 export default function LoginRoute() {
   const router = useRouter();
-  const params = useLocalSearchParams<{ resetSuccess?: string; email?: string }>();
+  const params = useLocalSearchParams<{ resetSuccess?: string; email?: string; open?: string }>();
   const { palette } = useAppTheme();
-
-  const isBusy = useAuthStore((s) => s.isBusy);
+  const passwordWasReset = params.resetSuccess === '1';
+  const [loginOpen, setLoginOpen] = useState(
+    passwordWasReset || Boolean(params.email) || params.open === '1'
+  );
   const lastError = useAuthStore((s) => s.lastError);
-  const clearError = useAuthStore((s) => s.clearError);
-  const signIn = useAuthStore((s) => s.signIn);
-  const signInWithBiometrics = useAuthStore((s) => s.signInWithBiometrics);
-
-  const [email, setEmail] = useState(params.email ?? '');
-  const [password, setPassword] = useState('');
-  const [fieldErrors, setFieldErrors] = useState<{ email?: string; password?: string }>({});
-  const [biometricLabel, setBiometricLabel] = useState('Face ID');
-
-  useEffect(() => {
-    clearError();
-    safeBiometrics.getAvailability().then((info) => {
-      setBiometricLabel(info.label);
-    });
-  }, [clearError]);
-
-  const fillDemoCredentials = () => {
-    void safeHaptics.tap();
-    clearError();
-    setFieldErrors({});
-    setEmail('aarav.khadka@trailmail.org');
-    setPassword('AlpineRidge#42');
-  };
-
-  const handleLogin = async () => {
-    clearError();
-    const emailErr = validateEmail(email);
-    const passwordErr = !password ? 'Please enter your password.' : undefined;
-    if (emailErr || passwordErr) {
-      void safeHaptics.warning();
-      setFieldErrors({
-        email: emailErr ?? undefined,
-        password: passwordErr,
-      });
-      return;
-    }
-
-    setFieldErrors({});
-    const ok = await signIn({ email, password });
-    if (ok) {
-      void safeHaptics.success();
-      router.replace('/(app)/(tabs)');
-    } else {
-      void safeHaptics.error();
-    }
-  };
-
-  const handleFaceId = async () => {
-    clearError();
-    const ok = await signInWithBiometrics();
-    if (ok) {
-      void safeHaptics.success();
-      router.replace('/(app)/(tabs)');
-    } else {
-      void safeHaptics.warning();
-    }
-  };
+  const headline = [styles.headline, { color: palette.textPrimary }];
 
   return (
-    <AuroraBackground>
+    <Screen>
       <SafeAreaView style={styles.safeArea}>
-        <KeyboardAvoidingView
-          style={styles.flex}
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        >
-          <ScrollView
-            contentContainerStyle={styles.scrollContent}
-            keyboardShouldPersistTaps="handled"
-            showsVerticalScrollIndicator={false}
+        <SafeWidget name="TrailWalkScene" silent>
+          <ScenePanel>
+            {(width) => <TrailWalkScene width={width} playing={!loginOpen} />}
+          </ScenePanel>
+        </SafeWidget>
+
+        <View style={styles.copy}>
+          <View style={styles.headlineRow} accessible accessibilityRole="header" accessibilityLabel="Trek far. Come home.">
+            <Text style={headline}>Trek far. Come </Text>
+            <HandMark kind="circle">
+              <Text style={headline}>home</Text>
+            </HandMark>
+          </View>
+          <Text style={[styles.body, { color: palette.textSecondary }]}>
+            Scan each checkpoint, and people know where to look if you’re late.
+          </Text>
+        </View>
+
+        <View style={styles.actions}>
+          {/* While the sheet is open it shows the error itself. */}
+          {lastError && !loginOpen ? (
+            <DemoNoticeBanner tone="error" title={lastError.message} />
+          ) : null}
+          <GlassButton
+            label="Create an account"
+            style={styles.pill}
+            onPress={() => router.push('/(auth)/register')}
+          />
+          <GoogleButton style={styles.pill} />
+          <Pressable
+            onPress={() => {
+              void safeHaptics.tap();
+              setLoginOpen(true);
+            }}
+            accessibilityRole="button"
+            accessibilityLabel="Already have an account? Log in"
+            style={({ pressed }) => [styles.loginLink, pressed && styles.pressed]}
           >
-            <View style={styles.headerBlock}>
-              <SafeWidget name="BeaconBadge" silent>
-                <BeaconBadge size={60} />
-              </SafeWidget>
-              <Text style={[styles.title, { color: palette.textPrimary }]}>
-                Welcome back
-              </Text>
-            </View>
-
-            {params.resetSuccess === '1' ? (
-              <DemoNoticeBanner
-                tone="success"
-                title="Password updated"
-                subtitle="Sign in with your new password to continue."
-              />
-            ) : null}
-
-            <SafeWidget name="LoginFormCard">
-              <GlassCard style={styles.card} padding={22}>
-                <View style={styles.formGap}>
-                  {lastError ? (
-                    <DemoNoticeBanner tone="error" title={lastError.message} />
-                  ) : null}
-
-                  <GlassTextInput
-                    label="Email"
-                    value={email}
-                    onChangeText={(text) => {
-                      setEmail(text);
-                      if (fieldErrors.email) setFieldErrors((p) => ({ ...p, email: undefined }));
-                    }}
-                    placeholder="aarav.khadka@trailmail.org"
-                    autoCapitalize="none"
-                    autoCorrect={false}
-                    keyboardType="email-address"
-                    textContentType="emailAddress"
-                    error={fieldErrors.email}
-                  />
-
-                  <GlassTextInput
-                    label="Password"
-                    value={password}
-                    onChangeText={(text) => {
-                      setPassword(text);
-                      if (fieldErrors.password) {
-                        setFieldErrors((p) => ({ ...p, password: undefined }));
-                      }
-                    }}
-                    placeholder="Enter your password"
-                    isPassword
-                    autoCapitalize="none"
-                    textContentType="password"
-                    error={fieldErrors.password}
-                  />
-
-                  <View style={styles.actionsStack}>
-                    <GlassButton
-                      label="Log in"
-                      onPress={handleLogin}
-                      loading={isBusy}
-                    />
-
-                    {IS_DEMO ? (
-                      <GlassButton
-                        label={`Use ${biometricLabel}`}
-                        variant="secondary"
-                        onPress={handleFaceId}
-                        disabled={isBusy}
-                        leftIcon={<ScanFace size={19} color={palette.accent} />}
-                      />
-                    ) : null}
-                  </View>
-
-                  <Pressable
-                    onPress={() => {
-                      void safeHaptics.tap();
-                      router.push('/(auth)/forgot-password');
-                    }}
-                    style={styles.forgotLinkWrap}
-                    accessibilityRole="button"
-                  >
-                    <Text style={[styles.forgotLink, { color: palette.accent }]}>
-                      Forgot password
-                    </Text>
-                  </Pressable>
-                </View>
-              </GlassCard>
-            </SafeWidget>
-
-            {/* Demo quick-fill only exists in offline demo mode; real accounts never see it. */}
-            {IS_DEMO ? (
-              <SafeWidget name="DemoAccountHint" silent>
-                <DemoNoticeBanner
-                  tone="info"
-                  title="Demo hiker ready"
-                  subtitle="aarav.khadka@trailmail.org · AlpineRidge#42"
-                  actionLabel="Fill"
-                  onAction={fillDemoCredentials}
-                />
-              </SafeWidget>
-            ) : null}
-
-            <View style={styles.footerRow}>
-              <Text style={[styles.footerText, { color: palette.textSecondary }]}>
-                New to RescueBeacon?{' '}
-              </Text>
-              <Pressable
-                onPress={() => {
-                  void safeHaptics.tap();
-                  router.push('/(auth)/register');
-                }}
-                hitSlop={8}
-                accessibilityRole="button"
-              >
-                <Text style={[styles.footerLink, { color: palette.textPrimary }]}>
-                  Create account
-                </Text>
-              </Pressable>
-            </View>
-          </ScrollView>
-        </KeyboardAvoidingView>
+            <Text style={[styles.loginText, { color: palette.textSecondary }]}>
+              Already have an account?{'  '}
+              <Text style={[styles.loginStrong, { color: palette.textPrimary }]}>Log in</Text>
+            </Text>
+          </Pressable>
+        </View>
       </SafeAreaView>
-    </AuroraBackground>
+
+      <SheetSlot>
+        {loginOpen ? (
+          <SafeWidget name="LoginSheet">
+            <LoginSheet
+              initialEmail={params.email ?? ''}
+              passwordWasReset={passwordWasReset}
+              onClose={() => setLoginOpen(false)}
+            />
+          </SafeWidget>
+        ) : null}
+      </SheetSlot>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  flex: {
-    flex: 1,
-  },
-  safeArea: {
-    flex: 1,
-  },
-  scrollContent: {
-    flexGrow: 1,
-    justifyContent: 'center',
-    paddingHorizontal: 20,
-    paddingVertical: 24,
-    gap: 18,
-  },
-  headerBlock: {
-    alignItems: 'center',
-    gap: 14,
-    marginBottom: 4,
-  },
-  title: {
-    fontSize: 30,
-    fontWeight: '800',
-    letterSpacing: -0.5,
-  },
-  card: {
-    width: '100%',
-  },
-  formGap: {
-    gap: 16,
-  },
-  actionsStack: {
-    gap: 12,
-    marginTop: 4,
-  },
-  forgotLinkWrap: {
-    alignSelf: 'center',
-    paddingVertical: 6,
-    paddingHorizontal: 12,
-  },
-  forgotLink: {
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  footerRow: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingTop: 4,
-  },
-  footerText: {
-    fontSize: 14,
-  },
-  footerLink: {
-    fontSize: 14,
-    fontWeight: '700',
-  },
+  safeArea: { flex: 1, paddingHorizontal: 20, paddingTop: 12, paddingBottom: 4 },
+  copy: { alignItems: 'center', gap: 16, paddingTop: 32, paddingBottom: 28 },
+  headlineRow: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center' },
+  headline: { fontSize: 30, lineHeight: 38, fontWeight: '700', letterSpacing: -0.8 },
+  body: { fontSize: 17, lineHeight: 24, textAlign: 'center', paddingHorizontal: 12 },
+  actions: { gap: 10 },
+  pill: { borderRadius: Radii.pill, minHeight: 58 },
+  loginLink: { minHeight: TouchTargets.minHeight, alignItems: 'center', justifyContent: 'center' },
+  loginText: { fontSize: 16 },
+  loginStrong: { fontWeight: '700' },
+  pressed: { opacity: 0.6 },
 });

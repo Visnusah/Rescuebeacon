@@ -1,41 +1,6 @@
 import React from 'react';
-import { StyleSheet, View } from 'react-native';
-import Svg, { Circle, Path, Polyline, Rect, Text as SvgText } from 'react-native-svg';
-import { useAppTheme } from '@/core/theme/ThemeContext';
-
-/**
- * Phase 2 — Trip (No Active Trek): faint dashed trail rising from a glowing "Start" dot.
- */
-export function TrailStartGraphic({ height = 150 }: { height?: number }) {
-  const { palette } = useAppTheme();
-  return (
-    <View style={[styles.fullWidth, { height }]} pointerEvents="none">
-      <Svg width="100%" height={height} viewBox="0 0 340 150" preserveAspectRatio="xMidYMid meet">
-        <Path
-          d="M 62 128 C 140 118, 190 96, 230 60 S 300 20, 336 18"
-          fill="none"
-          stroke={palette.textMuted}
-          strokeOpacity={0.75}
-          strokeWidth={3}
-          strokeDasharray="9 8"
-          strokeLinecap="round"
-        />
-        <Circle cx={62} cy={128} r={18} fill={palette.accentSoft} />
-        <Circle cx={62} cy={128} r={10} fill="#7F8CFF" />
-        <SvgText
-          x={62}
-          y={96}
-          fill={palette.textPrimary}
-          fontSize={13}
-          fontWeight="600"
-          textAnchor="middle"
-        >
-          Start
-        </SvgText>
-      </Svg>
-    </View>
-  );
-}
+import { View } from 'react-native';
+import Svg, { Polyline, Rect } from 'react-native-svg';
 
 interface ElevationSparklineProps {
   /** Normalized 0..1 elevation values in checkpoint order */
@@ -100,9 +65,3 @@ export function QrGlyph({ size = 64, color }: { size?: number; color: string }) 
     </Svg>
   );
 }
-
-const styles = StyleSheet.create({
-  fullWidth: {
-    width: '100%',
-  },
-});

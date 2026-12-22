@@ -8,9 +8,14 @@ interface SelectableChipProps {
   label: string;
   selected: boolean;
   onPress: () => void;
+  /**
+   * Chips per row, all the same width, when the parent wraps. Without it chips share one row,
+   * each as wide as its label needs.
+   */
+  columns?: number;
 }
 
-export function SelectableChip({ label, selected, onPress }: SelectableChipProps) {
+export function SelectableChip({ label, selected, onPress, columns }: SelectableChipProps) {
   const { palette } = useAppTheme();
 
   return (
@@ -23,9 +28,10 @@ export function SelectableChip({ label, selected, onPress }: SelectableChipProps
       accessibilityState={{ selected }}
       style={({ pressed }) => [
         styles.chip,
+        { flexBasis: columns ? `${Math.floor(100 / columns) - 4}%` : 'auto' },
         {
           backgroundColor: selected ? palette.accent : palette.surfaceInput,
-          borderColor: selected ? palette.accentBorder : palette.borderSubtle,
+          borderColor: selected ? palette.accent : palette.borderSubtle,
           opacity: pressed ? 0.8 : 1,
         },
       ]}
@@ -34,7 +40,7 @@ export function SelectableChip({ label, selected, onPress }: SelectableChipProps
         numberOfLines={1}
         style={[
           styles.label,
-          { color: selected ? palette.accentText : palette.textSecondary },
+          { color: selected ? palette.accentText : palette.textPrimary },
         ]}
       >
         {label}
@@ -45,8 +51,9 @@ export function SelectableChip({ label, selected, onPress }: SelectableChipProps
 
 const styles = StyleSheet.create({
   chip: {
-    flex: 1,
-    minHeight: 48,
+    flexGrow: 1,
+    flexShrink: 1,
+    minHeight: 52,
     borderRadius: Radii.md,
     borderWidth: 1,
     paddingHorizontal: 10,
@@ -54,7 +61,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   label: {
-    fontSize: 13,
+    fontSize: 14.5,
     fontWeight: '600',
     textAlign: 'center',
   },

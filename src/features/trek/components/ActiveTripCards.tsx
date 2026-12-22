@@ -160,6 +160,8 @@ export function TrekProgressTrack({ progress }: { progress: TrekProgress }) {
 
 function RingCaption({ top, big, sub }: { top: ReactNode; big: string; sub: string }) {
   const { palette } = useAppTheme();
+  // Words are wider than a countdown, and an SOS headline must never be cut off.
+  const isWords = !/\d/.test(big);
   return (
     <>
       {typeof top === 'string' ? (
@@ -168,7 +170,7 @@ function RingCaption({ top, big, sub }: { top: ReactNode; big: string; sub: stri
         top
       )}
       <Text
-        style={[styles.ringBig, { color: palette.textPrimary }]}
+        style={[styles.ringBig, isWords && styles.ringWords, { color: palette.textPrimary }]}
         numberOfLines={1}
         adjustsFontSizeToFit
       >
@@ -453,11 +455,11 @@ export function SosPillButton({ onPress, label = 'SOS' }: { onPress: () => void;
         {
           minHeight: highContrast ? TouchTargets.gloveMinHeight : TouchTargets.minHeight,
           borderColor: palette.borderStrong,
-          backgroundColor: pressed ? palette.surfaceElevated : palette.surfaceGlass,
+          backgroundColor: pressed ? palette.surfaceElevated : palette.surface,
         },
       ]}
     >
-      <Text style={[styles.sosMark, { color: levelColor('red', palette.mode) }]}>SOS</Text>
+      <Siren size={20} color={levelColor('red', palette.mode)} strokeWidth={2.2} />
       <Text style={[styles.sosLabel, { color: palette.textPrimary }]}>{label}</Text>
     </Pressable>
   );
@@ -481,16 +483,17 @@ export function LinkRow({ label, onPress }: { label: string; onPress: () => void
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  pillTap: { paddingTop: 22 },
+  pillTap: { flexShrink: 0 },
   heroBody: { alignItems: 'center', gap: 22 },
   ringTop: { fontSize: 15, fontWeight: '500', textAlign: 'center' },
   ringBig: {
     fontSize: 48,
-    fontWeight: '800',
+    fontWeight: '700',
     letterSpacing: -1,
     fontVariant: ['tabular-nums'],
     textAlign: 'center',
   },
+  ringWords: { fontSize: 32, letterSpacing: -0.6 },
   ringSub: { fontSize: 15, fontWeight: '500', textAlign: 'center' },
   sosGlyph: { marginBottom: 2 },
   heroMessage: { fontSize: 15, lineHeight: 21, textAlign: 'center', paddingHorizontal: 8 },
@@ -561,7 +564,6 @@ const styles = StyleSheet.create({
     borderRadius: Radii.pill,
     paddingHorizontal: 24,
   },
-  sosMark: { fontSize: 13, fontWeight: '900', letterSpacing: 0.5 },
   sosLabel: { fontSize: 17, fontWeight: '600' },
   linkRow: {
     flexDirection: 'row',

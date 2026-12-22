@@ -195,7 +195,7 @@ export function AddGroupStep({ onBack, onNext }: StepProps) {
             onPress={() => setAdding(true)}
           />
           <GlassButton
-            label={draft.isSolo ? 'Trek with a group' : 'I’m trekking solo'}
+            label={draft.isSolo ? 'Trek with a group' : 'Trekking solo'}
             variant="secondary"
             style={styles.half}
             onPress={() => setSolo(!draft.isSolo)}

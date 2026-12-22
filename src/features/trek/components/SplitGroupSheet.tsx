@@ -149,7 +149,7 @@ function GroupBox({
     <View
       style={[
         styles.box,
-        { borderColor: palette.borderSubtle, backgroundColor: palette.surfaceGlass },
+        { borderColor: palette.borderSubtle, backgroundColor: palette.surface },
       ]}
     >
       <View style={styles.boxHeader}>
@@ -203,7 +203,7 @@ function MemberChip({
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   header: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
-  title: { fontSize: 28, fontWeight: '800', letterSpacing: -0.4 },
+  title: { fontSize: 28, fontWeight: '700', letterSpacing: -0.4 },
   subtitle: { fontSize: 15, lineHeight: 21, marginTop: 4 },
   close: { alignItems: 'center', justifyContent: 'center' },
   box: { borderWidth: 1, borderRadius: Radii.xl, padding: 18, gap: 14 },

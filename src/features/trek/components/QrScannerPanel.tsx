@@ -65,7 +65,8 @@ export function QrScannerPanel({ cameraActive, torchOn, paused, hint, onScanned 
     onScanned(result.data);
   };
 
-  const cornerColor = palette.accent;
+  // Over live video the corners stay white in both themes; the camera image is the backdrop.
+  const cornerColor = cameraActive ? '#FFFFFF' : palette.accent;
 
   return (
     <GlassCard padding={0} radius={Radii.xl}>
@@ -87,13 +88,13 @@ export function QrScannerPanel({ cameraActive, torchOn, paused, hint, onScanned 
           <View style={[styles.corner, styles.br, { borderColor: cornerColor }]} />
           {!cameraActive ? (
             <View style={styles.glyph}>
-              <QrGlyph size={64} color="rgba(146, 156, 230, 0.55)" />
+              <QrGlyph size={64} color={palette.textMuted} />
             </View>
           ) : null}
           <Animated.View
             style={[
               styles.scanLine,
-              { backgroundColor: palette.accent, shadowColor: palette.accent },
+              { backgroundColor: cornerColor },
               lineStyle,
             ]}
           />
@@ -138,16 +139,13 @@ const styles = StyleSheet.create({
   br: { bottom: 0, right: 0, borderBottomWidth: 4, borderRightWidth: 4, borderBottomRightRadius: 8 },
   glyph: {
     position: 'absolute',
-    right: 4,
+    left: (FRAME - 64) / 2,
     top: (FRAME - 64) / 2,
   },
   scanLine: {
     width: FRAME - 24,
     height: 3,
     borderRadius: 2,
-    shadowOpacity: 0.8,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 0 },
   },
   hintPill: {
     position: 'absolute',

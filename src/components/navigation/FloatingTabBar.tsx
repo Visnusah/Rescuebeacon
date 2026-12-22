@@ -1,7 +1,6 @@
-import { BlurView } from 'expo-blur';
 import type { LucideIcon } from 'lucide-react-native';
 import React from 'react';
-import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { safeHaptics } from '@/core/platform/haptics';
 import { useAppTheme } from '@/core/theme/ThemeContext';
 import { TouchTargets } from '@/core/theme/tokens';
@@ -35,7 +34,7 @@ const CENTER_SIZE = 84;
 export const FLOATING_TAB_BAR_CLEARANCE = BAR_HEIGHT + 56;
 
 /**
- * Phase 2 floating glass tab shell (Trip · Group · [Start trek / Scan] · Activity · Profile).
+ * Floating tab shell (Trip · Group · [Start trek / Scan] · Activity · Profile).
  * Purely presentational — routing & trek state are injected by the feature layer.
  */
 export function FloatingTabBar({ items, center, bottomInset }: FloatingTabBarProps) {
@@ -45,7 +44,7 @@ export function FloatingTabBar({ items, center, bottomInset }: FloatingTabBarPro
   const CenterIcon = center.Icon;
 
   const renderItem = (item: FloatingTabItem) => {
-    const color = item.focused ? palette.accent : palette.textSecondary;
+    const color = item.focused ? palette.textPrimary : palette.textMuted;
     const Icon = item.Icon;
     return (
       <Pressable
@@ -77,13 +76,13 @@ export function FloatingTabBar({ items, center, bottomInset }: FloatingTabBarPro
       <View
         style={[
           styles.bar,
-          { borderColor: palette.borderSubtle, height: BAR_HEIGHT + (highContrast ? 6 : 0) },
+          {
+            backgroundColor: palette.surface,
+            borderColor: palette.borderStrong,
+            height: BAR_HEIGHT + (highContrast ? 6 : 0),
+          },
         ]}
       >
-        {Platform.OS !== 'web' ? (
-          <BlurView intensity={40} tint={palette.blurTint} style={StyleSheet.absoluteFill} />
-        ) : null}
-        <View style={[StyleSheet.absoluteFill, { backgroundColor: palette.surfaceGlass }]} />
         <View style={styles.row}>
           <View style={styles.side}>{left.map(renderItem)}</View>
           <View style={styles.centerSpacer} />
@@ -104,7 +103,6 @@ export function FloatingTabBar({ items, center, bottomInset }: FloatingTabBarPro
           {
             backgroundColor: pressed ? palette.accentPressed : palette.accent,
             borderColor: palette.canvas,
-            shadowColor: palette.accent,
           },
         ]}
       >
@@ -127,7 +125,7 @@ const styles = StyleSheet.create({
   bar: {
     width: '100%',
     borderRadius: 36,
-    borderWidth: 1,
+    borderWidth: StyleSheet.hairlineWidth,
     overflow: 'hidden',
     justifyContent: 'center',
   },
@@ -168,10 +166,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 2,
-    shadowOpacity: 0.55,
-    shadowRadius: 16,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 10,
+    shadowColor: '#000000',
+    shadowOpacity: 0.18,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 6,
   },
   centerLabel: {
     fontSize: 11.5,

@@ -3,6 +3,7 @@ import type { AppError } from '@/core/errors/AppError';
 import {
   createEmptyRegistrationDraft,
   type AuthSession,
+  type AvatarPhoto,
   type LoginInput,
   type OtpChallenge,
   type OtpPurpose,
@@ -11,6 +12,8 @@ import {
 } from '@/domain/entities';
 import type { SafetyProfileEditInput } from '@/domain/validators/profile.validators';
 import { authRepository } from '@/services/auth';
+
+export type GoogleSignInStatus = 'signed_in' | 'needs_profile' | 'cancelled' | 'failed';
 
 interface AuthStoreState {
   isHydrated: boolean;
@@ -28,9 +31,14 @@ interface AuthStoreState {
 
   signIn: (input: LoginInput) => Promise<boolean>;
   signInWithBiometrics: () => Promise<boolean>;
+  /** `needs_profile` leaves a Google draft ready for the sign-up screen. */
+  signInWithGoogle: () => Promise<GoogleSignInStatus>;
   signOut: () => Promise<void>;
   /** Phase 6: returns an error message, or null when saved. */
   updateSafetyProfile: (input: SafetyProfileEditInput) => Promise<string | null>;
+
+  /** Sets (or, with null, removes) the profile photo; error message or null. */
+  updateAvatar: (photo: AvatarPhoto | null) => Promise<string | null>;
 
   updateRegistrationDraft: (
     updater: (prev: RegistrationDraft) => RegistrationDraft
@@ -123,11 +131,56 @@ export const useAuthStore = create<AuthStoreState>((set, get) => ({
     return false;
   },
 
+  signInWithGoogle: async () => {
+    set({ isBusy: true, lastError: null });
+    const res = await authRepository.signInWithGoogle();
+    if (!res.ok) {
+      set({ isBusy: false, lastError: res.error });
+      return 'failed';
+    }
+    const outcome = res.value;
+    if (outcome.status === 'signed_in') {
+      set({
+        isBusy: false,
+        user: outcome.user,
+        session: outcome.session,
+        hasCompletedOnboarding: true,
+      });
+    } else if (outcome.status === 'needs_profile') {
+      const empty = createEmptyRegistrationDraft();
+      set({
+        isBusy: false,
+        registrationDraft: {
+          ...empty,
+          provider: 'google',
+          emailVerified: true,
+          account: { ...empty.account, fullName: outcome.fullName, email: outcome.email },
+        },
+      });
+    } else {
+      set({ isBusy: false });
+    }
+    return outcome.status;
+  },
+
   updateSafetyProfile: async (input) => {
     const userId = get().user?.id;
     if (!userId) return 'Sign in again to edit your profile.';
     set({ isBusy: true, lastError: null });
     const res = await authRepository.updateSafetyProfile(userId, input);
+    if (!res.ok) {
+      set({ isBusy: false });
+      return res.error.message;
+    }
+    set({ isBusy: false, user: res.value });
+    return null;
+  },
+
+  updateAvatar: async (photo) => {
+    const userId = get().user?.id;
+    if (!userId) return 'Sign in again to change your photo.';
+    set({ isBusy: true, lastError: null });
+    const res = await authRepository.updateAvatar(userId, photo);
     if (!res.ok) {
       set({ isBusy: false });
       return res.error.message;

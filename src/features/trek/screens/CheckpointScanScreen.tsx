@@ -7,7 +7,8 @@ import { DemoNoticeBanner } from '@/components/feedback/DemoNoticeBanner';
 import { ProblemCard } from '@/components/feedback/SystemStateCards';
 import { GlassButton } from '@/components/inputs/GlassButton';
 import { GlassTextInput } from '@/components/inputs/GlassTextInput';
-import { AuroraBackground } from '@/components/layout/AuroraBackground';
+import { Screen } from '@/components/layout/Screen';
+import { SheetSlot } from '@/components/layout/SheetHost';
 import { SafeWidget } from '@/core/errors/SafeWidget';
 import { safeHaptics } from '@/core/platform/haptics';
 import { useAppTheme } from '@/core/theme/ThemeContext';
@@ -78,7 +79,7 @@ export function CheckpointScanScreen() {
 
   if (!live) {
     return (
-      <AuroraBackground>
+      <Screen>
         <SafeAreaView style={styles.flex}>
           <View style={styles.emptyWrap}>
             <DemoNoticeBanner
@@ -89,7 +90,7 @@ export function CheckpointScanScreen() {
             />
           </View>
         </SafeAreaView>
-      </AuroraBackground>
+      </Screen>
     );
   }
 
@@ -172,7 +173,7 @@ export function CheckpointScanScreen() {
   };
 
   return (
-    <AuroraBackground>
+    <Screen>
       <SafeAreaView edges={['top', 'bottom']} style={styles.flex}>
         <View style={styles.topBar}>
           <Pressable
@@ -186,7 +187,7 @@ export function CheckpointScanScreen() {
                 height: roundButton,
                 borderRadius: roundButton / 2,
                 borderColor: palette.borderSubtle,
-                backgroundColor: pressed ? palette.surfaceElevated : palette.surfaceGlass,
+                backgroundColor: pressed ? palette.surfaceElevated : palette.surface,
               },
             ]}
           >
@@ -334,7 +335,7 @@ export function CheckpointScanScreen() {
                 height: roundButton + 8,
                 borderRadius: (roundButton + 8) / 2,
                 borderColor: torchOn ? palette.accentBorder : palette.borderSubtle,
-                backgroundColor: pressed ? palette.surfaceElevated : palette.surfaceGlass,
+                backgroundColor: pressed ? palette.surfaceElevated : palette.surface,
                 opacity: cameraActive ? 1 : 0.45,
               },
             ]}
@@ -355,60 +356,66 @@ export function CheckpointScanScreen() {
         </View>
       </SafeAreaView>
 
-      {accepted ? (
-        <SafeWidget name="CheckInSheet">
-          <CheckInSheet
-            trek={trek}
-            stop={accepted.stop}
-            skipped={accepted.skipped}
-            scannedAtMs={accepted.scannedAtMs}
-            nowMs={nowMs}
-            batteryPct={signals.batteryPct}
-            online={signals.online}
-            busy={isBusy}
-            errorMessage={lastError?.message ?? null}
-            splitMemberIds={splitIds}
-            onOpenSplit={() => setSplitOpen(true)}
-            onClearSplit={() => setSplitIds([])}
-            onSend={(body) => void send(body)}
-            onCancel={() => {
-              clearError();
-              setAccepted(null);
-            }}
-          />
-        </SafeWidget>
-      ) : null}
+      <SheetSlot>
+        {accepted ? (
+          <SafeWidget name="CheckInSheet">
+            <CheckInSheet
+              trek={trek}
+              stop={accepted.stop}
+              skipped={accepted.skipped}
+              scannedAtMs={accepted.scannedAtMs}
+              nowMs={nowMs}
+              batteryPct={signals.batteryPct}
+              online={signals.online}
+              busy={isBusy}
+              errorMessage={lastError?.message ?? null}
+              splitMemberIds={splitIds}
+              onOpenSplit={() => setSplitOpen(true)}
+              onClearSplit={() => setSplitIds([])}
+              onSend={(body) => void send(body)}
+              onCancel={() => {
+                clearError();
+                setAccepted(null);
+              }}
+            />
+          </SafeWidget>
+        ) : null}
+      </SheetSlot>
 
-      {closing ? (
-        <SafeWidget name="CloseTrekSheet">
-          <CloseTrekSheet
-            trek={trek}
-            busy={isBusy}
-            errorMessage={lastError?.message ?? null}
-            onClose={(n) => void closeTrip(n)}
-            onCancel={() => {
-              clearError();
-              setClosing(false);
-            }}
-          />
-        </SafeWidget>
-      ) : null}
+      <SheetSlot>
+        {closing ? (
+          <SafeWidget name="CloseTrekSheet">
+            <CloseTrekSheet
+              trek={trek}
+              busy={isBusy}
+              errorMessage={lastError?.message ?? null}
+              onClose={(n) => void closeTrip(n)}
+              onCancel={() => {
+                clearError();
+                setClosing(false);
+              }}
+            />
+          </SafeWidget>
+        ) : null}
+      </SheetSlot>
 
-      {accepted && splitOpen ? (
-        <SafeWidget name="SplitGroupSheet">
-          <SplitGroupSheet
-            members={trek.group.members}
-            scannerMemberId={scannerId}
-            initialTurningBackIds={splitIds}
-            onClose={() => setSplitOpen(false)}
-            onConfirm={(ids) => {
-              setSplitIds(ids);
-              setSplitOpen(false);
-            }}
-          />
-        </SafeWidget>
-      ) : null}
-    </AuroraBackground>
+      <SheetSlot>
+        {accepted && splitOpen ? (
+          <SafeWidget name="SplitGroupSheet">
+            <SplitGroupSheet
+              members={trek.group.members}
+              scannerMemberId={scannerId}
+              initialTurningBackIds={splitIds}
+              onClose={() => setSplitOpen(false)}
+              onConfirm={(ids) => {
+                setSplitIds(ids);
+                setSplitOpen(false);
+              }}
+            />
+          </SafeWidget>
+        ) : null}
+      </SheetSlot>
+    </Screen>
   );
 }
 
@@ -426,7 +433,7 @@ function ScannerStateIndicator({ state }: { state: ScannerState }) {
     <View
       style={[
         styles.segment,
-        { borderColor: palette.borderSubtle, backgroundColor: palette.surfaceGlass },
+        { borderColor: palette.borderSubtle, backgroundColor: palette.surface },
       ]}
       accessible
       accessibilityRole="text"

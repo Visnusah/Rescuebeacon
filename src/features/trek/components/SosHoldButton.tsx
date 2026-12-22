@@ -17,7 +17,8 @@ const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 export const SOS_HOLD_MS = 3000;
 const SIZE = 236;
 const STROKE = 16;
-const RADIUS = (SIZE - STROKE) / 2 - 10;
+/** Leaves room for the 14 px halo outside the ring, so the SVG edge never clips it. */
+const RADIUS = SIZE / 2 - STROKE - 8;
 const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
 const CORE = 150;
 

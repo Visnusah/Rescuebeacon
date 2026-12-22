@@ -5,7 +5,7 @@ import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-nati
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { DemoNoticeBanner } from '@/components/feedback/DemoNoticeBanner';
 import { GlassButton } from '@/components/inputs/GlassButton';
-import { AuroraBackground } from '@/components/layout/AuroraBackground';
+import { Screen } from '@/components/layout/Screen';
 import { GlassCard } from '@/components/layout/GlassCard';
 import { SafeWidget } from '@/core/errors/SafeWidget';
 import { useAppTheme } from '@/core/theme/ThemeContext';
@@ -57,7 +57,7 @@ export function SosScreen() {
   };
 
   return (
-    <AuroraBackground>
+    <Screen>
       <SafeAreaView edges={['top', 'bottom']} style={styles.flex}>
         <View style={styles.topBar}>
           <Pressable
@@ -71,7 +71,7 @@ export function SosScreen() {
                 height: closeSize,
                 borderRadius: closeSize / 2,
                 borderColor: palette.borderSubtle,
-                backgroundColor: pressed ? palette.surfaceElevated : palette.surfaceGlass,
+                backgroundColor: pressed ? palette.surfaceElevated : palette.surface,
               },
             ]}
           >
@@ -134,7 +134,7 @@ export function SosScreen() {
 
         <Text style={[styles.disclaimer, { color: palette.textSecondary }]}>{DISCLAIMER}</Text>
       </SafeAreaView>
-    </AuroraBackground>
+    </Screen>
   );
 }
 
@@ -258,7 +258,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 24,
     gap: 14,
   },
-  title: { fontSize: 30, fontWeight: '800', textAlign: 'center', letterSpacing: -0.4 },
+  title: { fontSize: 30, fontWeight: '700', textAlign: 'center', letterSpacing: -0.4 },
   subtitle: { fontSize: 16, lineHeight: 23, textAlign: 'center' },
   disclaimer: {
     fontSize: 14,

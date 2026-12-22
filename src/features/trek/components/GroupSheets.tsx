@@ -170,7 +170,7 @@ export function PassScannerSheet({
                     ? palette.accentSoft
                     : pressed
                       ? palette.surfaceElevated
-                      : palette.surfaceGlass,
+                      : palette.surface,
                   opacity: disabled ? 0.55 : 1,
                 },
               ]}
@@ -200,7 +200,7 @@ export function PassScannerSheet({
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   header: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
-  title: { fontSize: 26, fontWeight: '800', letterSpacing: -0.3 },
+  title: { fontSize: 26, fontWeight: '700', letterSpacing: -0.3 },
   subtitle: { fontSize: 15, lineHeight: 21, marginTop: 4 },
   close: { alignItems: 'center', justifyContent: 'center' },
   error: { fontSize: 14, lineHeight: 20 },

@@ -1,9 +1,11 @@
+import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
-import { CircleCheck, Layers, LogOut, RotateCcw } from 'lucide-react-native';
+import { Camera, CircleCheck, Layers, LogOut, RotateCcw } from 'lucide-react-native';
 import React, { useState } from 'react';
 import { Alert, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 import { GlassButton } from '@/components/inputs/GlassButton';
 import { GlassCard } from '@/components/layout/GlassCard';
+import { SheetSlot } from '@/components/layout/SheetHost';
 import { TabScreenScaffold } from '@/components/layout/TabScreenScaffold';
 import { SafeWidget } from '@/core/errors/SafeWidget';
 import { safeHaptics } from '@/core/platform/haptics';
@@ -18,6 +20,7 @@ import {
 import { useAuthStore } from '@/state/useAuthStore';
 import { useTrekStore } from '@/state/useTrekStore';
 import { EditSafetyProfileSheet } from './EditSafetyProfileSheet';
+import { ProfilePhotoSheet } from './ProfilePhotoSheet';
 
 const MODE_OPTIONS: readonly { id: ThemeMode; label: string }[] = [
   { id: 'dark', label: 'Dark' },
@@ -36,7 +39,9 @@ export function ProfileScreen() {
   const updateSafetyProfile = useAuthStore((s) => s.updateSafetyProfile);
   const activeTrek = useTrekStore((s) => s.activeTrek);
   const resetTrekStore = useTrekStore((s) => s.reset);
+  const updateAvatar = useAuthStore((s) => s.updateAvatar);
   const [editing, setEditing] = useState(false);
+  const [photoOpen, setPhotoOpen] = useState(false);
 
   const doSignOut = async () => {
     await signOut();
@@ -72,19 +77,40 @@ export function ProfileScreen() {
     <>
       <TabScreenScaffold title="Profile">
         <SafeWidget name="ProfileHeader">
-          <View
-            style={styles.identity}
-            accessible
-            accessibilityLabel={`${user?.fullName ?? 'Traveler'}, ${
-              user ? profileSubtitle(user, activeTrek) : ''
-            }`}
-          >
-            <View style={[styles.avatar, { backgroundColor: palette.accent }]}>
-              <Text style={[styles.avatarText, { color: palette.accentText }]}>
-                {memberInitials(user?.fullName ?? '')}
-              </Text>
-            </View>
-            <View style={styles.flex}>
+          <View style={styles.identity}>
+            <Pressable
+              onPress={() => {
+                void safeHaptics.tap();
+                setPhotoOpen(true);
+              }}
+              accessibilityRole="button"
+              accessibilityLabel={user?.avatarUrl ? 'Change profile photo' : 'Add profile photo'}
+              style={({ pressed }) => (pressed ? styles.pressed : null)}
+            >
+              <View style={[styles.avatar, { backgroundColor: palette.surfaceElevated }]}>
+                {user?.avatarUrl ? (
+                  <Image
+                    source={user.avatarUrl}
+                    style={StyleSheet.absoluteFill}
+                    contentFit="cover"
+                    transition={150}
+                  />
+                ) : (
+                  <Text style={[styles.avatarText, { color: palette.textPrimary }]}>
+                    {memberInitials(user?.fullName ?? '')}
+                  </Text>
+                )}
+              </View>
+              <View
+                style={[
+                  styles.cameraBadge,
+                  { backgroundColor: palette.accent, borderColor: palette.canvas },
+                ]}
+              >
+                <Camera size={14} color={palette.accentText} strokeWidth={2.4} />
+              </View>
+            </Pressable>
+            <View style={styles.flex} accessible>
               <Text style={[styles.name, { color: palette.textPrimary }]} numberOfLines={1}>
                 {user?.fullName ?? 'Traveler'}
               </Text>
@@ -155,20 +181,33 @@ export function ProfileScreen() {
         </View>
       </TabScreenScaffold>
 
-      {editing ? (
-        <SafeWidget name="EditSafetyProfileSheet">
-          <EditSafetyProfileSheet
-            profile={profile}
-            busy={isAuthBusy}
-            onClose={() => setEditing(false)}
-            onSave={async (input) => {
-              const message = await updateSafetyProfile(input);
-              if (!message) void safeHaptics.success();
-              return message;
-            }}
-          />
-        </SafeWidget>
-      ) : null}
+      <SheetSlot>
+        {editing ? (
+          <SafeWidget name="EditSafetyProfileSheet">
+            <EditSafetyProfileSheet
+              profile={profile}
+              busy={isAuthBusy}
+              onClose={() => setEditing(false)}
+              onSave={async (input) => {
+                const message = await updateSafetyProfile(input);
+                if (!message) void safeHaptics.success();
+                return message;
+              }}
+            />
+          </SafeWidget>
+        ) : null}
+      </SheetSlot>
+      <SheetSlot>
+        {photoOpen ? (
+          <SafeWidget name="ProfilePhotoSheet">
+            <ProfilePhotoSheet
+              hasPhoto={Boolean(user?.avatarUrl)}
+              onClose={() => setPhotoOpen(false)}
+              onSave={updateAvatar}
+            />
+          </SafeWidget>
+        ) : null}
+      </SheetSlot>
     </>
   );
 }
@@ -236,7 +275,7 @@ function DisplaySettingsCard() {
       <SwitchRow
         title="Reduce motion"
         subtitle={
-          systemReduceMotion ? 'On in your phone’s settings' : 'Pause aurora drift and animations'
+          systemReduceMotion ? 'On in your phone’s settings' : 'Pause animations and slides'
         }
         value={reduceMotionSetting || systemReduceMotion}
         onChange={setReduceMotion}
@@ -281,6 +320,8 @@ function SwitchRow({
         accessibilityLabel={title}
         accessibilityHint={subtitle}
         trackColor={{ false: palette.borderStrong, true: palette.accent }}
+        thumbColor={value ? palette.accentText : '#FFFFFF'}
+        ios_backgroundColor={palette.borderStrong}
       />
     </View>
   );
@@ -328,15 +369,28 @@ const AVATAR = 76;
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   identity: { flexDirection: 'row', alignItems: 'center', gap: 18, marginTop: -6 },
+  pressed: { opacity: 0.75 },
+  cameraBadge: {
+    position: 'absolute',
+    right: -4,
+    bottom: -2,
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    borderWidth: 3,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   avatar: {
     width: AVATAR,
     height: AVATAR,
     borderRadius: AVATAR / 2,
+    overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
   },
   avatarText: { fontSize: 28, fontWeight: '700' },
-  name: { fontSize: 28, fontWeight: '800', letterSpacing: -0.4 },
+  name: { fontSize: 28, fontWeight: '700', letterSpacing: -0.4 },
   sub: { fontSize: 16, marginTop: 2 },
   cardHeader: {
     flexDirection: 'row',

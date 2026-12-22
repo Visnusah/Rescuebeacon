@@ -1,29 +1,38 @@
 import {
   createUserWithEmailAndPassword,
+  GoogleAuthProvider,
   reload,
   sendEmailVerification,
   sendPasswordResetEmail,
+  signInWithCredential,
   signInWithEmailAndPassword,
   signOut as firebaseSignOut,
   updateProfile,
   type User as FirebaseUser,
 } from 'firebase/auth';
+import { Platform } from 'react-native';
 import { APP_CONFIG } from '@/core/config/env';
 import { createAppError, type AppError } from '@/core/errors/AppError';
 import { safeBiometrics } from '@/core/platform/biometrics';
 import { getFirebaseAuth } from '@/core/platform/firebase';
+import { safeGoogleSignIn } from '@/core/platform/googleSignIn';
 import { safeStorage } from '@/core/platform/storage';
 import { err, ok, type Result } from '@/core/result/Result';
 import type {
   AuthSession,
   AuthStateSnapshot,
+  AvatarPhoto,
   LoginInput,
   OtpChallenge,
   OtpPurpose,
   RegistrationDraft,
   User,
 } from '@/domain/entities';
-import type { IAuthRepository, SignInResponse } from '@/domain/repositories/auth.repository';
+import type {
+  GoogleSignInOutcome,
+  IAuthRepository,
+  SignInResponse,
+} from '@/domain/repositories/auth.repository';
 import {
   evaluatePasswordStrength,
   normalizeEmail,
@@ -36,7 +45,8 @@ import {
   type SafetyProfileEditInput,
 } from '@/domain/validators/profile.validators';
 import { apiRequest } from '@/services/api/apiClient';
-import { mapFirebaseAuthError } from './firebaseErrors';
+import { saveAvatar } from '@/services/api/avatarUpload';
+import { mapFirebaseAuthError, mapGoogleSignInError } from './firebaseErrors';
 
 const STORAGE_KEYS = {
   /** Last profile fetched from the API — lets a signed-in hiker open the app with no signal. */
@@ -215,6 +225,83 @@ class FirebaseAuthService implements IAuthRepository {
     );
   }
 
+  async signInWithGoogle(): Promise<Result<GoogleSignInOutcome, AppError>> {
+    const google = await safeGoogleSignIn.requestIdToken();
+    switch (google.status) {
+      case 'ok':
+        break;
+      case 'cancelled':
+        return ok({ status: 'cancelled' });
+      case 'not_configured':
+        return err(
+          createAppError(
+            'UNEXPECTED_ERROR',
+            Platform.OS === 'ios'
+              ? 'Google sign-in on iPhone needs an iOS client ID from Firebase (a web client ID won’t work). Set EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID in apps/mobile/.env.local, then restart.'
+              : 'Google sign-in on Android needs the web client ID. Set EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID in apps/mobile/.env.local, then restart.'
+          )
+        );
+      case 'needs_own_build':
+        return err(
+          createAppError(
+            'UNEXPECTED_ERROR',
+            'Google sign-in on Android doesn’t work in Expo Go. Open the RescueBeacon development app, or log in with your email.'
+          )
+        );
+      case 'app_not_registered':
+        return err(
+          createAppError(
+            'UNEXPECTED_ERROR',
+            'Google doesn’t recognise this Android app. Add its package name and SHA-1 fingerprint in Firebase.'
+          )
+        );
+      case 'no_play_services':
+        return err(
+          createAppError(
+            'UNEXPECTED_ERROR',
+            'Google sign-in needs Google Play services on this phone. Log in with your email instead.'
+          )
+        );
+      case 'unsupported':
+        return err(
+          createAppError('UNEXPECTED_ERROR', 'Google sign-in works in the phone app only.')
+        );
+      case 'offline':
+        return err(
+          createAppError('NETWORK_UNAVAILABLE', 'No connection. Google sign-in needs signal.')
+        );
+      case 'failed':
+        return err(
+          createAppError('UNEXPECTED_ERROR', 'Google sign-in didn’t finish. Please try again.', {
+            cause: google.cause,
+          })
+        );
+    }
+
+    let fbUser: FirebaseUser;
+    try {
+      const credential = GoogleAuthProvider.credential(google.idToken);
+      fbUser = (await signInWithCredential(getFirebaseAuth(), credential)).user;
+    } catch (error) {
+      return err(mapGoogleSignInError(error));
+    }
+
+    const profile = await this.fetchProfile(fbUser);
+    if (profile.ok) {
+      return ok({ status: 'signed_in', ...(await this.signedIn(fbUser, profile.value)) });
+    }
+    if (profile.error.code === 'AUTH_PROFILE_MISSING') {
+      // Stays signed in to Firebase so completeRegistration can create the profile.
+      return ok({
+        status: 'needs_profile',
+        fullName: fbUser.displayName ?? '',
+        email: fbUser.email ?? '',
+      });
+    }
+    await this.signOut();
+    return profile;
+  }
+
   async signOut(): Promise<Result<void, AppError>> {
     try {
       await firebaseSignOut(getFirebaseAuth());
@@ -262,6 +349,25 @@ class FirebaseAuthService implements IAuthRepository {
     }
     await safeStorage.setJson(STORAGE_KEYS.cachedUser, res.value.user);
     return ok(res.value.user);
+  }
+
+  async updateAvatar(userId: string, photo: AvatarPhoto | null): Promise<Result<User, AppError>> {
+    const fbUser = getFirebaseAuth().currentUser;
+    const cached = await safeStorage.getJson<User>(STORAGE_KEYS.cachedUser);
+    if (!fbUser || !cached || cached.id !== userId) {
+      return err(createAppError('AUTH_SESSION_EXPIRED', 'Sign in again to change your photo.'));
+    }
+    let idToken: string;
+    try {
+      idToken = await fbUser.getIdToken();
+    } catch (error) {
+      return err(mapFirebaseAuthError(error));
+    }
+
+    const saved = await saveAvatar(idToken, photo);
+    if (!saved.ok) return saved;
+    await safeStorage.setJson(STORAGE_KEYS.cachedUser, saved.value);
+    return saved;
   }
 
   async requestOtp(params: {
@@ -376,10 +482,11 @@ class FirebaseAuthService implements IAuthRepository {
     if (nameError) {
       return err(createAppError('VALIDATION_ERROR', nameError, { field: 'fullName' }));
     }
-    if (!evaluatePasswordStrength(draft.account.password).isAcceptable) {
+    const withGoogle = draft.provider === 'google';
+    if (!withGoogle && !evaluatePasswordStrength(draft.account.password).isAcceptable) {
       return err(createAppError('VALIDATION_ERROR', 'Password must be at least 8 characters.'));
     }
-    if (!draft.emailVerified) {
+    if (!withGoogle && !draft.emailVerified) {
       return err(createAppError('AUTH_EMAIL_NOT_VERIFIED', 'Verify your email before finishing.'));
     }
     if (!draft.consent.shareCheckpointLogsWithWard) {

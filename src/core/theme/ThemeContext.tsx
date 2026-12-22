@@ -106,7 +106,7 @@ export function AppThemeProvider({ children }: { children: ReactNode }) {
     return {
       ...base,
       borderSubtle: base.borderStrong,
-      borderStrong: resolvedMode === 'dark' ? 'rgba(255,255,255,0.42)' : 'rgba(15,23,42,0.38)',
+      borderStrong: resolvedMode === 'dark' ? 'rgba(255,255,255,0.42)' : 'rgba(10,10,11,0.42)',
     };
   }, [resolvedMode, highContrast]);
 

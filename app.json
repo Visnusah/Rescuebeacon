@@ -16,7 +16,7 @@
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#060914",
+        "backgroundColor": "#0A0A0B",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
@@ -36,14 +36,22 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "RescueBeacon uses the camera to scan base-station and checkpoint QR codes.",
+          "cameraPermission": "RescueBeacon uses the camera to scan base-station and checkpoint QR codes, and to take your profile photo.",
           "recordAudioAndroid": false
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "RescueBeacon uses the photo you choose as your profile picture.",
+          "cameraPermission": "RescueBeacon uses the camera to scan base-station and checkpoint QR codes, and to take your profile photo.",
+          "microphonePermission": false
         }
       ],
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#060914",
+          "backgroundColor": "#0A0A0B",
           "image": "./assets/images/splash-icon.png",
           "imageWidth": 76
         }

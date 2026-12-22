@@ -46,7 +46,9 @@ export function HoldToConfirmButton({
   const isDisabled = disabled || loading;
 
   const base = tone === 'danger' ? EscalationColors.red.solid : palette.accent;
-  const fill = tone === 'danger' ? '#FF6B80' : '#8A95FF';
+  const fill = tone === 'danger' ? '#FF6B80' : palette.textMuted;
+
+  const labelColor = tone === 'danger' ? '#FFFFFF' : palette.accentText;
 
   useEffect(
     () => () => {
@@ -113,7 +115,7 @@ export function HoldToConfirmButton({
         {
           minHeight: highContrast ? TouchTargets.gloveMinHeight : TouchTargets.minHeight,
           backgroundColor: base,
-          borderColor: palette.accentBorder,
+          borderColor: 'transparent',
           opacity: isDisabled ? 0.5 : 1,
         },
       ]}
@@ -121,9 +123,9 @@ export function HoldToConfirmButton({
       <Animated.View style={[styles.fill, { backgroundColor: fill }, fillStyle]} />
       <View style={styles.content}>
         {loading ? (
-          <ActivityIndicator color={palette.accentText} />
+          <ActivityIndicator color={labelColor} />
         ) : (
-          <Text style={[styles.label, { color: palette.accentText }]}>
+          <Text style={[styles.label, { color: labelColor }]}>
             {holding ? holdingLabel : label}
           </Text>
         )}

@@ -118,10 +118,11 @@ export function EditSafetyProfileSheet({
       />
 
       <Text style={[styles.label, { color: palette.textSecondary }]}>Blood type</Text>
-      <View style={styles.chips} accessibilityRole="radiogroup">
+      <View style={styles.chips} accessibilityRole="radiogroup" accessibilityLabel="Blood type">
         {BLOOD_TYPE_OPTIONS.map((bt) => (
           <SelectableChip
             key={bt}
+            columns={3}
             label={formatBloodType(bt)}
             selected={form.bloodType === bt}
             onPress={() => update({ bloodType: form.bloodType === bt ? null : bt })}
@@ -151,7 +152,7 @@ export function EditSafetyProfileSheet({
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   header: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
-  title: { fontSize: 26, fontWeight: '800', letterSpacing: -0.3 },
+  title: { fontSize: 26, fontWeight: '700', letterSpacing: -0.3 },
   subtitle: { fontSize: 15, lineHeight: 21, marginTop: 4 },
   close: { alignItems: 'center', justifyContent: 'center' },
   label: { fontSize: 14, fontWeight: '600' },

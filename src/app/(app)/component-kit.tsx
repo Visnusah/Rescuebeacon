@@ -9,7 +9,7 @@ import { GlassButton } from '@/components/inputs/GlassButton';
 import { OtpInput } from '@/components/inputs/OtpInput';
 import { PasswordStrengthBar } from '@/components/inputs/PasswordStrengthBar';
 import { SelectableChip } from '@/components/inputs/SelectableChip';
-import { AuroraBackground } from '@/components/layout/AuroraBackground';
+import { Screen } from '@/components/layout/Screen';
 import { GlassCard } from '@/components/layout/GlassCard';
 import { SafeWidget } from '@/core/errors/SafeWidget';
 import { useAppTheme } from '@/core/theme/ThemeContext';
@@ -41,7 +41,7 @@ export default function ComponentKitRoute() {
   const [simulateCrash, setSimulateCrash] = useState(false);
 
   return (
-    <AuroraBackground>
+    <Screen>
       <SafeAreaView style={styles.safeArea}>
         <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
           {/* Header */}
@@ -50,7 +50,7 @@ export default function ComponentKitRoute() {
               onPress={() => router.back()}
               style={[
                 styles.iconBtn,
-                { backgroundColor: palette.surfaceGlass, borderColor: palette.borderSubtle },
+                { backgroundColor: palette.surface, borderColor: palette.borderSubtle },
               ]}
             >
               <ArrowLeft size={20} color={palette.textPrimary} />
@@ -69,7 +69,7 @@ export default function ComponentKitRoute() {
               onPress={() => setMode(resolvedMode === 'dark' ? 'light' : 'dark')}
               style={[
                 styles.iconBtn,
-                { backgroundColor: palette.surfaceGlass, borderColor: palette.borderSubtle },
+                { backgroundColor: palette.surface, borderColor: palette.borderSubtle },
               ]}
             >
               {resolvedMode === 'dark' ? (
@@ -152,7 +152,7 @@ export default function ComponentKitRoute() {
           </View>
         </ScrollView>
       </SafeAreaView>
-    </AuroraBackground>
+    </Screen>
   );
 }
 
@@ -190,7 +190,7 @@ const styles = StyleSheet.create({
   },
   title: {
     fontSize: 24,
-    fontWeight: '800',
+    fontWeight: '700',
   },
   section: {
     gap: 10,

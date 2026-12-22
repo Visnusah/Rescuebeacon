@@ -36,7 +36,8 @@ export const EscalationColors = {
 export interface ThemePalette {
   mode: ResolvedThemeMode;
   canvas: string;
-  surfaceGlass: string;
+  /** Flat card fill. */
+  surface: string;
   surfaceElevated: string;
   surfaceInput: string;
   surfaceInputFocused: string;
@@ -52,72 +53,56 @@ export interface ThemePalette {
   accentText: string;
   danger: string;
   dangerSoft: string;
-  blurTint: 'dark' | 'light';
-  aurora: {
-    base: readonly [string, string, string];
-    topIndigo: string;
-    rightViolet: string;
-    bottomPlum: string;
-    bottomAmber: string;
-  };
+  /** Dimmed layer behind bottom sheets. */
+  scrim: string;
 }
 
+/**
+ * Neutral, flat palettes. Contrast comes from type weight and one inverted accent
+ * (white on dark, near-black on light), so the only hues on screen are trek status.
+ */
 export const DarkPalette: ThemePalette = {
   mode: 'dark',
-  canvas: '#060914',
-  surfaceGlass: 'rgba(17, 22, 43, 0.72)',
-  surfaceElevated: 'rgba(22, 28, 54, 0.78)',
-  surfaceInput: 'rgba(10, 14, 30, 0.62)',
-  surfaceInputFocused: 'rgba(17, 23, 48, 0.85)',
-  borderSubtle: 'rgba(255, 255, 255, 0.11)',
-  borderStrong: 'rgba(255, 255, 255, 0.22)',
-  textPrimary: '#F6F8FF',
-  textSecondary: '#A2AAC7',
-  textMuted: '#6D7594',
-  accent: '#5A67FF',
-  accentPressed: '#4754EB',
-  accentSoft: 'rgba(90, 103, 255, 0.18)',
-  accentBorder: 'rgba(122, 134, 255, 0.6)',
-  accentText: '#FFFFFF',
-  danger: '#E33952',
-  dangerSoft: 'rgba(227, 57, 82, 0.16)',
-  blurTint: 'dark',
-  aurora: {
-    base: ['#050814', '#0A0F24', '#060914'],
-    topIndigo: 'rgba(29, 53, 128, 0.55)',
-    rightViolet: 'rgba(94, 45, 168, 0.44)',
-    bottomPlum: 'rgba(122, 34, 72, 0.34)',
-    bottomAmber: 'rgba(148, 86, 38, 0.34)',
-  },
+  canvas: '#0A0A0B',
+  surface: '#111113',
+  surfaceElevated: '#1D1D20',
+  surfaceInput: '#19191C',
+  surfaceInputFocused: '#1F1F23',
+  borderSubtle: 'rgba(255, 255, 255, 0.07)',
+  borderStrong: 'rgba(255, 255, 255, 0.18)',
+  textPrimary: '#FAFAFA',
+  textSecondary: '#A1A1AA',
+  textMuted: '#85858F',
+  accent: '#FAFAFA',
+  accentPressed: '#D9D9DE',
+  accentSoft: 'rgba(255, 255, 255, 0.1)',
+  accentBorder: 'rgba(255, 255, 255, 0.55)',
+  accentText: '#0A0A0B',
+  danger: '#F2637A',
+  dangerSoft: 'rgba(242, 99, 122, 0.12)',
+  scrim: 'rgba(0, 0, 0, 0.6)',
 };
 
 export const LightPalette: ThemePalette = {
   mode: 'light',
-  canvas: '#F2F5FC',
-  surfaceGlass: 'rgba(255, 255, 255, 0.82)',
-  surfaceElevated: 'rgba(255, 255, 255, 0.92)',
-  surfaceInput: 'rgba(241, 245, 253, 0.85)',
+  canvas: '#F7F7F8',
+  surface: '#FFFFFF',
+  surfaceElevated: '#ECECEF',
+  surfaceInput: '#F4F4F6',
   surfaceInputFocused: '#FFFFFF',
-  borderSubtle: 'rgba(15, 23, 42, 0.09)',
-  borderStrong: 'rgba(15, 23, 42, 0.2)',
-  textPrimary: '#0B1126',
-  textSecondary: '#4E5878',
-  textMuted: '#7C86A5',
-  accent: '#4D5BFF',
-  accentPressed: '#3D4AE8',
-  accentSoft: 'rgba(77, 91, 255, 0.12)',
-  accentBorder: 'rgba(77, 91, 255, 0.45)',
+  borderSubtle: 'rgba(10, 10, 11, 0.08)',
+  borderStrong: 'rgba(10, 10, 11, 0.18)',
+  textPrimary: '#0A0A0B',
+  textSecondary: '#5B5B64',
+  textMuted: '#6E6E78',
+  accent: '#0A0A0B',
+  accentPressed: '#2C2C31',
+  accentSoft: 'rgba(10, 10, 11, 0.06)',
+  accentBorder: 'rgba(10, 10, 11, 0.5)',
   accentText: '#FFFFFF',
-  danger: '#D92D47',
-  dangerSoft: 'rgba(217, 45, 71, 0.1)',
-  blurTint: 'light',
-  aurora: {
-    base: ['#EEF3FC', '#F7F9FF', '#F2F5FC'],
-    topIndigo: 'rgba(142, 167, 255, 0.35)',
-    rightViolet: 'rgba(191, 168, 255, 0.3)',
-    bottomPlum: 'rgba(244, 185, 210, 0.22)',
-    bottomAmber: 'rgba(253, 214, 178, 0.32)',
-  },
+  danger: '#C4243C',
+  dangerSoft: 'rgba(196, 36, 60, 0.07)',
+  scrim: 'rgba(10, 10, 11, 0.32)',
 };
 
 /**

@@ -156,7 +156,7 @@ function FilterSegment({
         styles.segment,
         {
           borderColor: palette.borderSubtle,
-          backgroundColor: palette.surfaceGlass,
+          backgroundColor: palette.surface,
         },
       ]}
       accessibilityRole="tablist"
@@ -284,11 +284,14 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   segmentItem: {
-    flex: 1,
+    // Sized by its label, so "Check-ins" gets more room than "All".
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: 'auto',
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: Radii.pill,
-    paddingHorizontal: 6,
+    paddingHorizontal: 8,
   },
   segmentText: { fontSize: 16, fontWeight: '600' },
   timeline: { gap: 14, paddingLeft: 28 },

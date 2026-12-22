@@ -30,6 +30,11 @@ export interface SafetyProfile {
   readonly medicalNotes: string | null;
 }
 
+/** A picked profile photo: square JPEG, already shrunk, base64 without the data: prefix. */
+export interface AvatarPhoto {
+  readonly base64: string;
+}
+
 export interface PrivacyConsent {
   readonly shareCheckpointLogsWithWard: boolean;
   readonly allowGroupMembersToSeeStatus: boolean;
@@ -47,6 +52,8 @@ export interface User {
   readonly emailVerified: boolean;
   readonly biometricsEnabled: boolean;
   readonly checkpointAssigned: string | null;
+  /** Missing on profiles cached before photos existed. */
+  readonly avatarUrl?: string | null;
   readonly safetyProfile: SafetyProfile | null;
   readonly privacyConsent: PrivacyConsent | null;
   readonly createdAt: string;

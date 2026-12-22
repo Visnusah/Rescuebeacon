@@ -6,6 +6,7 @@ import Svg, { Circle } from 'react-native-svg';
 import { EmptyStateCard } from '@/components/feedback/SystemStateCards';
 import { GlassButton } from '@/components/inputs/GlassButton';
 import { GlassCard } from '@/components/layout/GlassCard';
+import { SheetSlot } from '@/components/layout/SheetHost';
 import { TabScreenScaffold } from '@/components/layout/TabScreenScaffold';
 import { SafeWidget } from '@/core/errors/SafeWidget';
 import { safeHaptics } from '@/core/platform/haptics';
@@ -107,29 +108,33 @@ export function GroupScreen() {
         ) : null}
       </TabScreenScaffold>
 
-      {sheet === 'add' ? (
-        <SafeWidget name="AddMemberSheet">
-          <AddMemberSheet busy={isBusy} onClose={() => setSheet(null)} onAdd={addTrekMember} />
-        </SafeWidget>
-      ) : null}
-      {sheet === 'scanner' ? (
-        <SafeWidget name="PassScannerSheet">
-          <PassScannerSheet
-            members={trek.group.members}
-            scannerMemberId={scannerId}
-            busy={isBusy}
-            onClose={() => setSheet(null)}
-            onPass={(id) => {
-              void passScannerRole(id).then((ok) => {
-                if (ok) {
-                  void safeHaptics.success();
-                  setSheet(null);
-                }
-              });
-            }}
-          />
-        </SafeWidget>
-      ) : null}
+      <SheetSlot>
+        {sheet === 'add' ? (
+          <SafeWidget name="AddMemberSheet">
+            <AddMemberSheet busy={isBusy} onClose={() => setSheet(null)} onAdd={addTrekMember} />
+          </SafeWidget>
+        ) : null}
+      </SheetSlot>
+      <SheetSlot>
+        {sheet === 'scanner' ? (
+          <SafeWidget name="PassScannerSheet">
+            <PassScannerSheet
+              members={trek.group.members}
+              scannerMemberId={scannerId}
+              busy={isBusy}
+              onClose={() => setSheet(null)}
+              onPass={(id) => {
+                void passScannerRole(id).then((ok) => {
+                  if (ok) {
+                    void safeHaptics.success();
+                    setSheet(null);
+                  }
+                });
+              }}
+            />
+          </SafeWidget>
+        ) : null}
+      </SheetSlot>
     </>
   );
 }
@@ -146,7 +151,7 @@ function AddMemberButton({ onPress }: { onPress: () => void }) {
         {
           minHeight: highContrast ? TouchTargets.gloveMinHeight : TouchTargets.minHeight,
           borderColor: palette.borderStrong,
-          backgroundColor: pressed ? palette.surfaceElevated : palette.surfaceGlass,
+          backgroundColor: pressed ? palette.surfaceElevated : palette.surface,
         },
       ]}
     >
@@ -333,7 +338,7 @@ const styles = StyleSheet.create({
     borderWidth: 2,
   },
   avatarText: { fontSize: 18, fontWeight: '600' },
-  count: { fontSize: 54, fontWeight: '800', lineHeight: 60 },
+  count: { fontSize: 54, fontWeight: '700', lineHeight: 60 },
   countLabel: { fontSize: 17 },
   lastSeen: { fontSize: 16, textAlign: 'center', marginTop: 8 },
   memberRow: {

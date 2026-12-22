@@ -24,6 +24,12 @@ export const APP_CONFIG = {
     ? 'firebase'
     : 'demo') as 'demo' | 'firebase',
   firebase,
+  google: {
+    /** OAuth client of type iOS from the same Google project as Firebase. Public, not a secret. */
+    iosClientId: process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID ?? '',
+    /** The project's web client. Android asks for a token made out to it; useless on iPhone. */
+    webClientId: process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID ?? '',
+  },
   api: {
     /** Explicit API origin (e.g. a deployed server). Empty → Metro host IP + devPort. */
     baseUrl: process.env.EXPO_PUBLIC_API_URL ?? '',

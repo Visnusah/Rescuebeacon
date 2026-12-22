@@ -6,13 +6,18 @@ import { err, ok, type Result } from '@/core/result/Result';
 import type {
   AuthSession,
   AuthStateSnapshot,
+  AvatarPhoto,
   LoginInput,
   OtpChallenge,
   OtpPurpose,
   RegistrationDraft,
   User,
 } from '@/domain/entities';
-import type { IAuthRepository, SignInResponse } from '@/domain/repositories/auth.repository';
+import type {
+  GoogleSignInOutcome,
+  IAuthRepository,
+  SignInResponse,
+} from '@/domain/repositories/auth.repository';
 import {
   applySafetyProfileEdit,
   validateSafetyProfileEdit,
@@ -43,6 +48,9 @@ interface ActiveOtpRecord {
   code: string;
   verified: boolean;
 }
+
+/** Stand-in for the Google account picker, so both paths can be tried offline. */
+const DEMO_GOOGLE_ACCOUNT = { fullName: 'Pema Sherpa', email: 'pema.sherpa@example.com' } as const;
 
 function createId(prefix: string): string {
   const rand = Math.random().toString(36).slice(2, 10);
@@ -245,6 +253,21 @@ class DemoAuthService implements IAuthRepository {
     return ok({ user: targetRecord.user, session });
   }
 
+  /** First use asks for the safety profile, like a new Google account; later uses sign straight in. */
+  async signInWithGoogle(): Promise<Result<GoogleSignInOutcome, AppError>> {
+    const users = await this.loadUsers();
+    const found = users.find((r) => r.user.email === DEMO_GOOGLE_ACCOUNT.email);
+    if (!found) return ok({ status: 'needs_profile', ...DEMO_GOOGLE_ACCOUNT });
+
+    const session = buildSession(found.user.id);
+    await Promise.all([
+      safeStorage.setJson(STORAGE_KEYS.session, session),
+      safeStorage.setString(STORAGE_KEYS.lastUserId, found.user.id),
+      safeStorage.setString(STORAGE_KEYS.onboardingDone, 'true'),
+    ]);
+    return ok({ status: 'signed_in', user: found.user, session });
+  }
+
   async updateSafetyProfile(
     userId: string,
     input: SafetyProfileEditInput
@@ -252,6 +275,23 @@ class DemoAuthService implements IAuthRepository {
     const errors = validateSafetyProfileEdit(input);
     const firstError = errors ? Object.values(errors)[0] : null;
     if (firstError) return err(createAppError('VALIDATION_ERROR', firstError));
+    return this.patchUser(userId, (user) => ({
+      ...user,
+      safetyProfile: applySafetyProfileEdit(user.safetyProfile, input),
+    }));
+  }
+
+  async updateAvatar(userId: string, photo: AvatarPhoto | null): Promise<Result<User, AppError>> {
+    return this.patchUser(userId, (user) => ({
+      ...user,
+      avatarUrl: photo ? `data:image/jpeg;base64,${photo.base64}` : null,
+    }));
+  }
+
+  private async patchUser(
+    userId: string,
+    change: (user: User) => User
+  ): Promise<Result<User, AppError>> {
     try {
       const users = await this.loadUsers();
       const index = users.findIndex((r) => r.user.id === userId);
@@ -259,11 +299,7 @@ class DemoAuthService implements IAuthRepository {
       if (!record) {
         return err(createAppError('AUTH_ACCOUNT_NOT_FOUND', 'Sign in again to edit your profile.'));
       }
-      const user: User = {
-        ...record.user,
-        safetyProfile: applySafetyProfileEdit(record.user.safetyProfile, input),
-        updatedAt: new Date().toISOString(),
-      };
+      const user: User = { ...change(record.user), updatedAt: new Date().toISOString() };
       const next = [...users];
       next[index] = { ...record, user };
       await this.saveUsers(next);
@@ -410,8 +446,9 @@ class DemoAuthService implements IAuthRepository {
       return err(createAppError('VALIDATION_ERROR', emailError, { field: 'email' }));
     }
 
+    const withGoogle = draft.provider === 'google';
     const strength = evaluatePasswordStrength(draft.account.password);
-    if (!strength.isAcceptable) {
+    if (!withGoogle && !strength.isAcceptable) {
       return err(
         createAppError(
           'VALIDATION_ERROR',
@@ -421,7 +458,7 @@ class DemoAuthService implements IAuthRepository {
       );
     }
 
-    if (!draft.emailVerified) {
+    if (!withGoogle && !draft.emailVerified) {
       return err(
         createAppError('AUTH_OTP_INVALID', 'Please verify your email code before finishing.')
       );

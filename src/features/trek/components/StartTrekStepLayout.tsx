@@ -1,7 +1,7 @@
 import React, { type ReactNode } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { AuroraBackground } from '@/components/layout/AuroraBackground';
+import { Screen } from '@/components/layout/Screen';
 import { StepProgressHeader } from '@/components/layout/StepProgressHeader';
 import { useAppTheme } from '@/core/theme/ThemeContext';
 
@@ -34,7 +34,7 @@ export function StartTrekStepLayout({
   const { palette } = useAppTheme();
 
   return (
-    <AuroraBackground>
+    <Screen>
       <SafeAreaView style={styles.safeArea}>
         <KeyboardAvoidingView
           style={styles.flex}
@@ -82,7 +82,7 @@ export function StartTrekStepLayout({
           <View style={styles.footer}>{footer}</View>
         </KeyboardAvoidingView>
       </SafeAreaView>
-    </AuroraBackground>
+    </Screen>
   );
 }
 
@@ -119,7 +119,7 @@ const styles = StyleSheet.create({
   },
   title: {
     fontSize: 32,
-    fontWeight: '800',
+    fontWeight: '700',
     letterSpacing: -0.6,
   },
   subtitle: {

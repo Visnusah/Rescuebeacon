@@ -44,20 +44,20 @@ export function GlassButton({
       case 'primary':
         return {
           bg: pressed ? palette.accentPressed : palette.accent,
-          border: palette.accentBorder,
+          border: 'transparent',
           text: palette.accentText,
         };
       case 'danger':
         return {
           bg: pressed ? '#BD2039' : EscalationColors.red.solid,
-          border: 'rgba(255,255,255,0.2)',
+          border: 'transparent',
           text: '#FFFFFF',
         };
       case 'ghost':
         return {
           bg: 'transparent',
           border: 'transparent',
-          text: palette.accent,
+          text: palette.textSecondary,
         };
       case 'secondary':
       default:

@@ -15,8 +15,7 @@ import { GlassButton } from '@/components/inputs/GlassButton';
 import { GlassTextInput } from '@/components/inputs/GlassTextInput';
 import { OtpInput } from '@/components/inputs/OtpInput';
 import { PasswordStrengthBar } from '@/components/inputs/PasswordStrengthBar';
-import { AuroraBackground } from '@/components/layout/AuroraBackground';
-import { GlassCard } from '@/components/layout/GlassCard';
+import { Screen } from '@/components/layout/Screen';
 import { StepProgressHeader } from '@/components/layout/StepProgressHeader';
 import { APP_CONFIG } from '@/core/config/env';
 import { SafeWidget } from '@/core/errors/SafeWidget';
@@ -168,7 +167,7 @@ export default function ForgotPasswordRoute() {
   const activeError = localError ?? lastError?.message ?? null;
 
   return (
-    <AuroraBackground>
+    <Screen>
       <SafeAreaView style={styles.safeArea}>
         <KeyboardAvoidingView
           style={styles.flex}
@@ -186,7 +185,7 @@ export default function ForgotPasswordRoute() {
             />
 
             <SafeWidget name={`ForgotPasswordStep-${step}`}>
-              <GlassCard style={styles.card} padding={22}>
+              <View style={styles.card}>
                 {step === 1 ? (
                   <View style={styles.stepContent}>
                     <View style={styles.titleBlock}>
@@ -377,12 +376,12 @@ export default function ForgotPasswordRoute() {
                     </View>
                   </View>
                 ) : null}
-              </GlassCard>
+              </View>
             </SafeWidget>
           </ScrollView>
         </KeyboardAvoidingView>
       </SafeAreaView>
-    </AuroraBackground>
+    </Screen>
   );
 }
 
@@ -401,6 +400,7 @@ const styles = StyleSheet.create({
   },
   card: {
     width: '100%',
+    paddingTop: 16,
   },
   stepContent: {
     gap: 16,
@@ -411,7 +411,7 @@ const styles = StyleSheet.create({
   },
   title: {
     fontSize: 28,
-    fontWeight: '800',
+    fontWeight: '700',
     letterSpacing: -0.4,
   },
   subtitle: {

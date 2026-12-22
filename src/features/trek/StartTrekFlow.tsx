@@ -3,7 +3,7 @@ import React, { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { GlassButton } from '@/components/inputs/GlassButton';
-import { AuroraBackground } from '@/components/layout/AuroraBackground';
+import { Screen } from '@/components/layout/Screen';
 import { GlassCard } from '@/components/layout/GlassCard';
 import { SafeWidget } from '@/core/errors/SafeWidget';
 import { useAppTheme } from '@/core/theme/ThemeContext';
@@ -58,12 +58,12 @@ export function StartTrekFlow() {
 
   // Just started from this wizard → keep a calm blank canvas while navigating away.
   if (activeTrek && starting) {
-    return <AuroraBackground>{null}</AuroraBackground>;
+    return <Screen>{null}</Screen>;
   }
 
   if (activeTrek) {
     return (
-      <AuroraBackground>
+      <Screen>
         <SafeAreaView style={styles.center}>
           <GlassCard padding={22}>
             <Text style={[styles.title, { color: palette.textPrimary }]}>
@@ -78,7 +78,7 @@ export function StartTrekFlow() {
             </View>
           </GlassCard>
         </SafeAreaView>
-      </AuroraBackground>
+      </Screen>
     );
   }
 

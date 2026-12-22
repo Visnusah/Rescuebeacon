@@ -1,4 +1,4 @@
-import { AlertCircle, CheckCircle2, Sparkles } from 'lucide-react-native';
+import { AlertCircle, CheckCircle2, Info } from 'lucide-react-native';
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { safeHaptics } from '@/core/platform/haptics';
@@ -28,7 +28,7 @@ export function DemoNoticeBanner({
     tone === 'error'
       ? {
           bg: palette.dangerSoft,
-          border: 'rgba(227, 57, 82, 0.45)',
+          border: palette.danger,
           icon: palette.danger,
         }
       : tone === 'success'
@@ -38,13 +38,13 @@ export function DemoNoticeBanner({
             icon: EscalationColors.green.solid,
           }
         : {
-            bg: palette.accentSoft,
-            border: palette.accentBorder,
+            bg: palette.surfaceInput,
+            border: palette.borderSubtle,
             icon: palette.accent,
           };
 
   const Icon =
-    tone === 'error' ? AlertCircle : tone === 'success' ? CheckCircle2 : Sparkles;
+    tone === 'error' ? AlertCircle : tone === 'success' ? CheckCircle2 : Info;
 
   return (
     <View
@@ -100,12 +100,12 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   title: {
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: '600',
   },
   subtitle: {
-    fontSize: 12,
-    lineHeight: 16,
+    fontSize: 13,
+    lineHeight: 18,
   },
   actionChip: {
     paddingHorizontal: 10,

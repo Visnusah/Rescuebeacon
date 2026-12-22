@@ -146,7 +146,7 @@ export function CheckInSheet(props: CheckInSheetProps) {
         <View
           style={[
             styles.card,
-            { borderColor: palette.borderSubtle, backgroundColor: palette.surfaceGlass },
+            { borderColor: palette.borderSubtle, backgroundColor: palette.surface },
           ]}
         >
           <View style={styles.flex}>
@@ -387,7 +387,7 @@ function DirectionTile({
             ? palette.accentSoft
             : pressed
               ? palette.surfaceElevated
-              : palette.surfaceGlass,
+              : palette.surface,
           opacity: disabled ? 0.4 : 1,
         },
       ]}
@@ -423,7 +423,7 @@ function Accordion({
     <View
       style={[
         styles.accordion,
-        { borderColor: palette.borderSubtle, backgroundColor: palette.surfaceGlass },
+        { borderColor: palette.borderSubtle, backgroundColor: palette.surface },
       ]}
     >
       <Pressable
@@ -456,7 +456,7 @@ const styles = StyleSheet.create({
   headerRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   eyebrow: { fontSize: 15, fontWeight: '600' },
   time: { fontFamily: Fonts.mono, fontSize: 16 },
-  title: { fontSize: 26, fontWeight: '800', letterSpacing: -0.4, marginTop: -8 },
+  title: { fontSize: 26, fontWeight: '700', letterSpacing: -0.4, marginTop: -8 },
   card: {
     flexDirection: 'row',
     alignItems: 'center',

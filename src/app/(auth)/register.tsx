@@ -16,8 +16,7 @@ import { GlassTextInput } from '@/components/inputs/GlassTextInput';
 import { OtpInput } from '@/components/inputs/OtpInput';
 import { PasswordStrengthBar } from '@/components/inputs/PasswordStrengthBar';
 import { SelectableChip } from '@/components/inputs/SelectableChip';
-import { AuroraBackground } from '@/components/layout/AuroraBackground';
-import { GlassCard } from '@/components/layout/GlassCard';
+import { Screen } from '@/components/layout/Screen';
 import { StepProgressHeader } from '@/components/layout/StepProgressHeader';
 import { APP_CONFIG } from '@/core/config/env';
 import { SafeWidget } from '@/core/errors/SafeWidget';
@@ -52,7 +51,10 @@ export default function RegisterRoute() {
   const verifyOtp = useAuthStore((s) => s.verifyOtp);
   const completeRegistration = useAuthStore((s) => s.completeRegistration);
 
-  const [step, setStep] = useState<RegisterStep>(1);
+  // A new Google account already has a name and a confirmed email: only steps 3 and 4 remain.
+  const [withGoogle] = useState(draft.provider === 'google');
+  const firstStep: RegisterStep = withGoogle ? 3 : 1;
+  const [step, setStep] = useState<RegisterStep>(firstStep);
   const [otpCode, setOtpCode] = useState('');
   const [localError, setLocalError] = useState<string | null>(null);
   const countdown = useCountdown(APP_CONFIG.otp.resendCooldownSeconds);
@@ -60,6 +62,9 @@ export default function RegisterRoute() {
   useEffect(() => {
     clearError();
     return () => {
+      // Left before finishing: don't stay signed in to Google with no profile.
+      const { registrationDraft, user, signOut } = useAuthStore.getState();
+      if (registrationDraft.provider === 'google' && !user) void signOut();
       resetDraft();
     };
   }, [clearError, resetDraft]);
@@ -67,7 +72,7 @@ export default function RegisterRoute() {
   const handleBack = () => {
     clearError();
     setLocalError(null);
-    if (step === 1) {
+    if (step === firstStep) {
       router.back();
       return;
     }
@@ -163,6 +168,9 @@ export default function RegisterRoute() {
     clearError();
     setLocalError(null);
 
+    const nameErr = withGoogle ? validateFullName(draft.account.fullName) : null;
+    if (nameErr) return setLocalError(nameErr);
+
     const phoneErr = validatePhone(draft.safetyProfile.phone, 'Your phone number');
     if (phoneErr) return setLocalError(phoneErr);
 
@@ -200,7 +208,7 @@ export default function RegisterRoute() {
   const activeError = localError ?? lastError?.message ?? null;
 
   return (
-    <AuroraBackground>
+    <Screen>
       <SafeAreaView style={styles.safeArea}>
         <KeyboardAvoidingView
           style={styles.flex}
@@ -212,13 +220,13 @@ export default function RegisterRoute() {
             showsVerticalScrollIndicator={false}
           >
             <StepProgressHeader
-              currentStep={step}
-              totalSteps={4}
+              currentStep={step - firstStep + 1}
+              totalSteps={withGoogle ? 2 : 4}
               onBack={handleBack}
             />
 
             <SafeWidget name={`RegisterStep-${step}`}>
-              <GlassCard style={styles.mainCard} padding={22}>
+              <View style={styles.mainCard}>
                 {step === 1 ? (
                   <View style={styles.stepContent}>
                     <View style={styles.titleBlock}>
@@ -383,6 +391,19 @@ export default function RegisterRoute() {
 
                     {activeError ? (
                       <DemoNoticeBanner tone="error" title={activeError} />
+                    ) : null}
+
+                    {withGoogle ? (
+                      <GlassTextInput
+                        label={`Full name · ${draft.account.email}`}
+                        value={draft.account.fullName}
+                        onChangeText={(text) =>
+                          updateDraft((p) => ({ ...p, account: { ...p.account, fullName: text } }))
+                        }
+                        placeholder="Aarav Khadka"
+                        autoCapitalize="words"
+                        textContentType="name"
+                      />
                     ) : null}
 
                     <GlassTextInput
@@ -588,12 +609,12 @@ export default function RegisterRoute() {
                     </View>
                   </View>
                 ) : null}
-              </GlassCard>
+              </View>
             </SafeWidget>
           </ScrollView>
         </KeyboardAvoidingView>
       </SafeAreaView>
-    </AuroraBackground>
+    </Screen>
   );
 }
 
@@ -611,8 +632,8 @@ const styles = StyleSheet.create({
     paddingBottom: 28,
   },
   mainCard: {
-    flex: 1,
     width: '100%',
+    paddingTop: 16,
   },
   stepContent: {
     gap: 16,
@@ -623,7 +644,7 @@ const styles = StyleSheet.create({
   },
   title: {
     fontSize: 28,
-    fontWeight: '800',
+    fontWeight: '700',
     letterSpacing: -0.4,
   },
   subtitle: {

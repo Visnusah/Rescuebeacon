@@ -3,8 +3,8 @@ import React, { useEffect, useRef } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { SplashTrailGraphic } from '@/components/illustrations/OnboardingArtwork';
-import { AuroraBackground } from '@/components/layout/AuroraBackground';
+import { SplashTrailGraphic } from '@/components/illustrations/SplashTrailGraphic';
+import { Screen } from '@/components/layout/Screen';
 import { APP_CONFIG } from '@/core/config/env';
 import { SafeWidget } from '@/core/errors/SafeWidget';
 import { useAppTheme } from '@/core/theme/ThemeContext';
@@ -44,7 +44,7 @@ export default function SplashRoute() {
   }, [isHydrated, user, session, hasCompletedOnboarding]);
 
   return (
-    <AuroraBackground>
+    <Screen>
       <Pressable style={styles.pressable} onPress={navigateNext}>
         <SafeAreaView style={styles.container}>
           <Animated.View
@@ -75,7 +75,7 @@ export default function SplashRoute() {
           </View>
         </SafeAreaView>
       </Pressable>
-    </AuroraBackground>
+    </Screen>
   );
 }
 
@@ -100,7 +100,7 @@ const styles = StyleSheet.create({
   },
   title: {
     fontSize: 34,
-    fontWeight: '800',
+    fontWeight: '700',
     letterSpacing: -0.6,
   },
   subtitle: {

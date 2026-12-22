@@ -3,6 +3,7 @@ import type { Result } from '@/core/result/Result';
 import type {
   AuthSession,
   AuthStateSnapshot,
+  AvatarPhoto,
   LoginInput,
   OtpChallenge,
   OtpPurpose,
@@ -16,6 +17,12 @@ export interface SignInResponse {
   readonly session: AuthSession;
 }
 
+export type GoogleSignInOutcome =
+  | ({ readonly status: 'signed_in' } & SignInResponse)
+  /** First time here: the safety profile and consent are still needed. */
+  | { readonly status: 'needs_profile'; readonly fullName: string; readonly email: string }
+  | { readonly status: 'cancelled' };
+
 /**
  * Abstract authentication repository contract.
  * Implemented today by DemoAuthService; tomorrow by FirebaseAuthService + Express API
@@ -28,6 +35,8 @@ export interface IAuthRepository {
 
   signIn(input: LoginInput): Promise<Result<SignInResponse, AppError>>;
   signInWithBiometrics(): Promise<Result<SignInResponse, AppError>>;
+  /** After `needs_profile`, finish with `completeRegistration` or abandon with `signOut`. */
+  signInWithGoogle(): Promise<Result<GoogleSignInOutcome, AppError>>;
   signOut(): Promise<Result<void, AppError>>;
 
   /** Phase 6: Profile → Safety profile → Edit. Returns the updated user. */
@@ -35,6 +44,9 @@ export interface IAuthRepository {
     userId: string,
     input: SafetyProfileEditInput
   ): Promise<Result<User, AppError>>;
+
+  /** Profile → photo. `null` removes it. Returns the updated user. */
+  updateAvatar(userId: string, photo: AvatarPhoto | null): Promise<Result<User, AppError>>;
 
   /**
    * Starts email verification or a password reset. Firebase mode creates the account here

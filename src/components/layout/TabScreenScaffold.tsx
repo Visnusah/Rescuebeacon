@@ -3,7 +3,8 @@ import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { FLOATING_TAB_BAR_CLEARANCE } from '@/components/navigation/FloatingTabBar';
 import { useAppTheme } from '@/core/theme/ThemeContext';
-import { AuroraBackground } from './AuroraBackground';
+import { Fonts } from '@/core/theme/tokens';
+import { Screen } from './Screen';
 
 interface TabScreenScaffoldProps {
   eyebrow?: string;
@@ -15,7 +16,7 @@ interface TabScreenScaffoldProps {
 }
 
 /**
- * Shared layout for tab-root screens: aurora canvas, top safe area, large title,
+ * Shared layout for tab-root screens: top safe area, mono eyebrow, large title,
  * and bottom padding that clears the floating tab bar.
  */
 export function TabScreenScaffold({
@@ -27,7 +28,7 @@ export function TabScreenScaffold({
 }: TabScreenScaffoldProps) {
   const { palette } = useAppTheme();
   return (
-    <AuroraBackground>
+    <Screen>
       <SafeAreaView edges={['top']} style={styles.safeArea}>
         <ScrollView
           contentContainerStyle={[
@@ -38,24 +39,32 @@ export function TabScreenScaffold({
           keyboardShouldPersistTaps="handled"
         >
           {aboveHeader ?? null}
-          <View style={styles.headerRow}>
-            <View style={styles.headerText}>
-              {eyebrow ? (
-                <Text style={[styles.eyebrow, { color: palette.textSecondary }]}>{eyebrow}</Text>
-              ) : null}
+          <View style={styles.header}>
+            {/* Full width, so a long route name never competes with the accessory. */}
+            {eyebrow ? (
               <Text
-                style={[styles.title, { color: palette.textPrimary }]}
-                accessibilityRole="header"
+                style={[styles.eyebrow, { color: palette.textSecondary }]}
+                numberOfLines={1}
               >
-                {title}
+                {eyebrow}
               </Text>
+            ) : null}
+            <View style={styles.headerRow}>
+              <View style={styles.headerText}>
+                <Text
+                  style={[styles.title, { color: palette.textPrimary }]}
+                  accessibilityRole="header"
+                >
+                  {title}
+                </Text>
+              </View>
+              {rightAccessory ?? null}
             </View>
-            {rightAccessory ?? null}
           </View>
           {children}
         </ScrollView>
       </SafeAreaView>
-    </AuroraBackground>
+    </Screen>
   );
 }
 
@@ -68,24 +77,26 @@ const styles = StyleSheet.create({
     paddingTop: 16,
     gap: 16,
   },
+  header: { gap: 4 },
   headerRow: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
+    alignItems: 'center',
     justifyContent: 'space-between',
     gap: 12,
   },
   headerText: {
     flex: 1,
-    gap: 4,
   },
   eyebrow: {
-    fontSize: 14,
-    fontWeight: '500',
+    fontFamily: Fonts.mono,
+    fontSize: 12.5,
+    letterSpacing: 1.4,
+    textTransform: 'uppercase',
   },
   title: {
     fontSize: 34,
-    fontWeight: '800',
-    letterSpacing: -0.6,
+    fontWeight: '700',
+    letterSpacing: -0.8,
     lineHeight: 40,
   },
 });

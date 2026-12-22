@@ -34,7 +34,7 @@ export function StepProgressHeader({
         style={({ pressed }) => [
           styles.backButton,
           {
-            backgroundColor: palette.surfaceGlass,
+            backgroundColor: palette.surface,
             borderColor: palette.borderSubtle,
             opacity: pressed ? 0.72 : 1,
           },

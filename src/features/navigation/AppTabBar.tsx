@@ -70,7 +70,7 @@ export function AppTabBar({ state, emitter, navigateToTab }: TabBarRenderProps) 
         onPress: () => router.push('/checkpoint-scan'),
       }
     : {
-        label: 'Start trek',
+        label: 'Start',
         Icon: QrCode,
         accessibilityHint: 'Scan the base master QR to register a trek',
         onPress: () => router.push('/start-trek'),

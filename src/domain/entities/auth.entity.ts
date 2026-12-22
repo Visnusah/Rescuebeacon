@@ -46,7 +46,11 @@ export interface RegisterAccountInput {
   readonly password: string;
 }
 
+/** How the account signs in. Google accounts skip the password and email steps. */
+export type SignUpProvider = 'password' | 'google';
+
 export interface RegistrationDraft {
+  readonly provider: SignUpProvider;
   readonly account: RegisterAccountInput;
   readonly emailVerified: boolean;
   readonly otpChallenge: OtpChallenge | null;
@@ -71,6 +75,7 @@ export function createEmptyRegistrationDraft(): RegistrationDraft {
   };
 
   return {
+    provider: 'password',
     account: {
       fullName: '',
       email: '',

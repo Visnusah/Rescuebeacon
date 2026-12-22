@@ -1,4 +1,4 @@
-import type { BaseStation, Checkpoint, PastTrekSummary, Route } from '@/domain/entities';
+import type { BaseStation, Checkpoint, PastTrekSummary, Route } from '../../domain/entities';
 
 /**
  * Demo trail data for Expo Go / offline QA.
@@ -42,10 +42,10 @@ export const DEMO_ROUTES: readonly Route[] = [
     totalDistanceKm: 34.2,
     maxElevationM: 3870,
     checkpoints: [
-      checkpoint(LANGTANG, 'cp_syabrubesi', 'Syabrubesi Trailhead', 0, 28.1606, 85.3446, 1503),
-      checkpoint(LANGTANG, 'cp_lama_hotel', 'Lama Hotel', 1, 28.1626, 85.4298, 2470),
-      checkpoint(LANGTANG, 'cp_langtang_village', 'Langtang Village', 2, 28.2128, 85.5131, 3430, true),
-      checkpoint(LANGTANG, 'cp_kyanjin_gompa', 'Kyanjin Gompa', 3, 28.2117, 85.5627, 3870),
+      checkpoint(LANGTANG, 'cp_syabrubesi', 'Syabrubesi Trailhead', 0, 28.16457, 85.34274, 1503),
+      checkpoint(LANGTANG, 'cp_lama_hotel', 'Lama Hotel', 1, 28.16143, 85.43027, 2470),
+      checkpoint(LANGTANG, 'cp_langtang_village', 'Langtang Village', 2, 28.21576, 85.50898, 3430, true),
+      checkpoint(LANGTANG, 'cp_kyanjin_gompa', 'Kyanjin Gompa', 3, 28.21239, 85.56659, 3870),
     ],
   },
   {
@@ -56,11 +56,11 @@ export const DEMO_ROUTES: readonly Route[] = [
     totalDistanceKm: 41.8,
     maxElevationM: 4610,
     checkpoints: [
-      checkpoint(GOSAINKUNDA, 'cp_syabrubesi', 'Syabrubesi Trailhead', 0, 28.1606, 85.3446, 1503),
-      checkpoint(GOSAINKUNDA, 'cp_thulo_syabru', 'Thulo Syabru', 1, 28.15, 85.383, 2230),
-      checkpoint(GOSAINKUNDA, 'cp_sing_gompa', 'Sing Gompa', 2, 28.126, 85.39, 3330, true),
-      checkpoint(GOSAINKUNDA, 'cp_gosainkunda_lake', 'Gosainkunda Lake', 3, 28.083, 85.415, 4380),
-      checkpoint(GOSAINKUNDA, 'cp_laurebina_pass', 'Laurebina La Pass', 4, 28.075, 85.435, 4610),
+      checkpoint(GOSAINKUNDA, 'cp_syabrubesi', 'Syabrubesi Trailhead', 0, 28.16457, 85.34274, 1503),
+      checkpoint(GOSAINKUNDA, 'cp_thulo_syabru', 'Thulo Syabru', 1, 28.14304, 85.36069, 2230),
+      checkpoint(GOSAINKUNDA, 'cp_sing_gompa', 'Sing Gompa', 2, 28.11087, 85.34016, 3300, true),
+      checkpoint(GOSAINKUNDA, 'cp_gosainkunda_lake', 'Gosainkunda Lake', 3, 28.08254, 85.4138, 4380),
+      checkpoint(GOSAINKUNDA, 'cp_laurebina_pass', 'Laurebina La Pass', 4, 28.07153, 85.4287, 4610),
     ],
   },
   {
@@ -71,10 +71,10 @@ export const DEMO_ROUTES: readonly Route[] = [
     totalDistanceKm: 29.6,
     maxElevationM: 4500,
     checkpoints: [
-      checkpoint(MARDI, 'cp_kande', 'Kande Trailhead', 0, 28.273, 83.833, 1770),
-      checkpoint(MARDI, 'cp_forest_camp', 'Forest Camp', 1, 28.317, 83.846, 2550),
-      checkpoint(MARDI, 'cp_high_camp', 'High Camp', 2, 28.36, 83.865, 3580, true),
-      checkpoint(MARDI, 'cp_mardi_base_camp', 'Mardi Himal Base Camp', 3, 28.412, 83.897, 4500),
+      checkpoint(MARDI, 'cp_kande', 'Kande Trailhead', 0, 28.29265, 83.8233, 1770),
+      checkpoint(MARDI, 'cp_forest_camp', 'Forest Camp', 1, 28.38355, 83.84321, 2440),
+      checkpoint(MARDI, 'cp_high_camp', 'High Camp', 2, 28.43349, 83.86776, 3540, true),
+      checkpoint(MARDI, 'cp_mardi_base_camp', 'Mardi Himal Base Camp', 3, 28.46409, 83.90148, 4500),
     ],
   },
 ];

@@ -4,7 +4,7 @@ import React, { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusPill } from '@/components/feedback/StatusPill';
-import { AuroraBackground } from '@/components/layout/AuroraBackground';
+import { Screen } from '@/components/layout/Screen';
 import { GlassCard } from '@/components/layout/GlassCard';
 import { SafeWidget } from '@/core/errors/SafeWidget';
 import { useAppTheme } from '@/core/theme/ThemeContext';
@@ -36,7 +36,7 @@ export function StatusDetailScreen() {
   const closeSize = highContrast ? TouchTargets.gloveMinHeight : TouchTargets.minHeight;
 
   return (
-    <AuroraBackground>
+    <Screen>
       <SafeAreaView edges={['top', 'bottom']} style={styles.flex}>
         <View style={styles.topBar}>
           <Pressable
@@ -50,7 +50,7 @@ export function StatusDetailScreen() {
                 height: closeSize,
                 borderRadius: closeSize / 2,
                 borderColor: palette.borderSubtle,
-                backgroundColor: pressed ? palette.surfaceElevated : palette.surfaceGlass,
+                backgroundColor: pressed ? palette.surfaceElevated : palette.surface,
               },
             ]}
           >
@@ -91,7 +91,7 @@ export function StatusDetailScreen() {
           </Text>
         </ScrollView>
       </SafeAreaView>
-    </AuroraBackground>
+    </Screen>
   );
 }
 
@@ -131,7 +131,10 @@ function LadderCard({
         accessibilityLabel={`${step.label}${isCurrent ? ', current status' : ''}`}
         style={styles.cardHeader}
       >
-        <StatusPill level={step.level} label={step.label} />
+        {/* The pill pins itself to the top of a row, so a wrapper keeps it centred. */}
+        <View>
+          <StatusPill level={step.level} label={step.label} />
+        </View>
         {isCurrent ? (
           <Text style={[styles.current, { color: palette.accent }]}>Current</Text>
         ) : (

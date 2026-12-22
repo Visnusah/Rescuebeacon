@@ -6,7 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { DemoNoticeBanner } from '@/components/feedback/DemoNoticeBanner';
 import { ElevationSparkline } from '@/components/illustrations/TrekIllustrations';
 import { GlassButton } from '@/components/inputs/GlassButton';
-import { AuroraBackground } from '@/components/layout/AuroraBackground';
+import { Screen } from '@/components/layout/Screen';
 import { GlassCard } from '@/components/layout/GlassCard';
 import { SafeWidget } from '@/core/errors/SafeWidget';
 import { safeShare } from '@/core/platform/share';
@@ -32,7 +32,7 @@ export function TrekCompleteScreen() {
 
   if (!completion) {
     return (
-      <AuroraBackground>
+      <Screen>
         <SafeAreaView style={[styles.flex, styles.pad]}>
           <DemoNoticeBanner
             title="No finished trek"
@@ -41,7 +41,7 @@ export function TrekCompleteScreen() {
             onAction={done}
           />
         </SafeAreaView>
-      </AuroraBackground>
+      </Screen>
     );
   }
 
@@ -50,7 +50,7 @@ export function TrekCompleteScreen() {
   const early = summary.status === 'returned_early';
 
   return (
-    <AuroraBackground>
+    <Screen>
       <SafeAreaView edges={['top', 'bottom']} style={styles.flex}>
         <ScrollView contentContainerStyle={styles.body} showsVerticalScrollIndicator={false}>
           <View style={[styles.halo, { backgroundColor: palette.accentSoft, borderColor: palette.accentBorder }]}>
@@ -106,7 +106,7 @@ export function TrekCompleteScreen() {
           />
         </View>
       </SafeAreaView>
-    </AuroraBackground>
+    </Screen>
   );
 }
 
@@ -135,7 +135,7 @@ const styles = StyleSheet.create({
     marginTop: 8,
   },
   pillText: { fontSize: 16, fontWeight: '600' },
-  title: { fontSize: 40, fontWeight: '800', textAlign: 'center', letterSpacing: -0.6 },
+  title: { fontSize: 40, fontWeight: '700', textAlign: 'center', letterSpacing: -0.6 },
   subtitle: { fontSize: 16, textAlign: 'center', lineHeight: 22 },
   line: { paddingHorizontal: 40, marginVertical: 18 },
   row: {

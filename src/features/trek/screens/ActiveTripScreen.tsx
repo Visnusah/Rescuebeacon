@@ -83,7 +83,7 @@ export function ActiveTripScreen() {
 
   return (
     <TabScreenScaffold
-      eyebrow={`${trek.route.name} · Plan v${trek.itinerary.version}`}
+      eyebrow={`${trek.route.name} · v${trek.itinerary.version}`}
       title="Active trek"
       aboveHeader={
         <SafeWidget name="SignalBanners" silent>

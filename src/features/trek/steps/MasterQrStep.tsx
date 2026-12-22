@@ -93,7 +93,7 @@ export function MasterQrStep({ onBack, onNext }: StepProps) {
               }
             />
             <GlassButton
-              label="Enter code manually"
+              label="Enter code"
               variant="secondary"
               onPress={() => {
                 setManualOpen((v) => !v);

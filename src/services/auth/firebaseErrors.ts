@@ -54,3 +54,27 @@ export function mapFirebaseAuthError(error: unknown): AppError {
       });
   }
 }
+
+/** The same codes mean different things after a Google sign-in, where no password was typed. */
+export function mapGoogleSignInError(error: unknown): AppError {
+  switch (errorCode(error)) {
+    case 'auth/operation-not-allowed':
+      return createAppError(
+        'UNEXPECTED_ERROR',
+        'Google sign-in is switched off for this Firebase project (Authentication → Sign-in method).'
+      );
+    case 'auth/invalid-credential':
+      return createAppError(
+        'UNEXPECTED_ERROR',
+        'Firebase didn’t accept this Google sign-in. Check that the iOS client ID belongs to the same Firebase project.',
+        { cause: error }
+      );
+    case 'auth/account-exists-with-different-credential':
+      return createAppError(
+        'AUTH_ACCOUNT_EXISTS',
+        'This email already has a password. Log in with your email and password instead.'
+      );
+    default:
+      return mapFirebaseAuthError(error);
+  }
+}

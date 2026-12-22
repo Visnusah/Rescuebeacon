@@ -2,13 +2,14 @@ import { useRouter } from 'expo-router';
 import React from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { DemoNoticeBanner } from '@/components/feedback/DemoNoticeBanner';
-import { TrailStartGraphic } from '@/components/illustrations/TrekIllustrations';
+import { ThemeToggle } from '@/components/inputs/ThemeToggle';
 import { TabScreenScaffold } from '@/components/layout/TabScreenScaffold';
 import { SafeWidget } from '@/core/errors/SafeWidget';
 import { useAppTheme } from '@/core/theme/ThemeContext';
 import { useAuthStore } from '@/state/useAuthStore';
 import { useTrekStore } from '@/state/useTrekStore';
-import { PastTrekList, ReadyToTrekCard } from '../components/TripCards';
+import { PastTrekList, ReadinessTiles, ReadyToTrekCard } from '../components/TripCards';
+import { useDeviceSignals } from '../hooks/useTrekStatus';
 import { ActiveTripScreen } from './ActiveTripScreen';
 
 function greetingFor(hour: number): string {
@@ -28,6 +29,7 @@ export function TripHomeScreen() {
   const hydratedForUserId = useTrekStore((s) => s.hydratedForUserId);
   const lastError = useTrekStore((s) => s.lastError);
   const hydrate = useTrekStore((s) => s.hydrate);
+  const signals = useDeviceSignals();
 
   if (activeTrek) {
     return (
@@ -42,8 +44,9 @@ export function TripHomeScreen() {
 
   return (
     <TabScreenScaffold
-      eyebrow="No active trek"
+      eyebrow="Standby · Base"
       title={`${greetingFor(new Date().getHours())},\n${firstName}`}
+      rightAccessory={<ThemeToggle />}
     >
       {lastError ? (
         <DemoNoticeBanner
@@ -61,11 +64,15 @@ export function TripHomeScreen() {
         </View>
       ) : (
         <>
-          <SafeWidget name="TrailStartGraphic" silent>
-            <TrailStartGraphic />
-          </SafeWidget>
           <SafeWidget name="ReadyToTrekCard">
             <ReadyToTrekCard onStart={() => router.push('/start-trek')} />
+          </SafeWidget>
+          <SafeWidget name="ReadinessTiles" silent>
+            <ReadinessTiles
+              online={signals.online}
+              hasContact={Boolean(user?.safetyProfile?.emergencyContact.phone)}
+              batteryPct={signals.batteryPct}
+            />
           </SafeWidget>
         </>
       )}

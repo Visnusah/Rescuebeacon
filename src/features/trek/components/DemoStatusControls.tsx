@@ -68,23 +68,23 @@ export function DemoStatusControls(props: DemoStatusControlsProps) {
         <View style={styles.body}>
           <Text style={[styles.section, { color: palette.textMuted }]}>Time</Text>
           <View style={styles.chips}>
-            <SelectableChip label="+15 min" selected={false} onPress={() => props.onAdvance(15)} />
-            <SelectableChip label="+1 h" selected={false} onPress={() => props.onAdvance(60)} />
+            <SelectableChip columns={2} label="+15 min" selected={false} onPress={() => props.onAdvance(15)} />
+            <SelectableChip columns={2} label="+1 h" selected={false} onPress={() => props.onAdvance(60)} />
             {props.nextLabel ? (
               <>
-                <SelectableChip
+                <SelectableChip columns={2}
                   label={`${props.nextLabel} ETA +18m`}
                   selected={false}
                   onPress={() => props.onJumpPastEta(18)}
                 />
-                <SelectableChip
+                <SelectableChip columns={2}
                   label={`${props.nextLabel} ETA +47m`}
                   selected={false}
                   onPress={() => props.onJumpPastEta(47)}
                 />
               </>
             ) : null}
-            <SelectableChip
+            <SelectableChip columns={2}
               label="Real time"
               selected={props.clockOffsetMinutes === 0}
               onPress={props.onResetClock}
@@ -94,25 +94,25 @@ export function DemoStatusControls(props: DemoStatusControlsProps) {
           <Text style={[styles.section, { color: palette.textMuted }]}>Trail</Text>
           <View style={styles.chips}>
             {props.nextLabel ? (
-              <SelectableChip
+              <SelectableChip columns={2}
                 label={`Scan ${props.nextLabel}`}
                 selected={false}
                 onPress={props.onOpenScanner}
               />
             ) : null}
             {props.sosActive ? (
-              <SelectableChip label="Cancel SOS" selected={false} onPress={props.onCancelSos} />
+              <SelectableChip columns={2} label="Cancel SOS" selected={false} onPress={props.onCancelSos} />
             ) : null}
           </View>
 
           <Text style={[styles.section, { color: palette.textMuted }]}>Device</Text>
           <View style={styles.chips}>
-            <SelectableChip
+            <SelectableChip columns={2}
               label="No signal"
               selected={props.forceOffline}
               onPress={props.onToggleOffline}
             />
-            <SelectableChip
+            <SelectableChip columns={2}
               label="Battery 18%"
               selected={props.lowBatterySimulated}
               onPress={props.onToggleLowBattery}
