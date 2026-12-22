@@ -43,19 +43,18 @@ import {
 } from '@/domain/validators/trek.validators';
 import {
   createSeedPastTreks,
-  DEMO_BASE_STATIONS,
   DEMO_DEFAULT_BASE_PAYLOAD,
-  DEMO_ROUTES,
   DEMO_SEEDED_USER_ID,
 } from './demoTrek.seed';
+import type { TrekCatalog, TrekCatalogSource } from './trekCatalog';
 
 const STORAGE_KEYS = {
   active: (userId: string) => `rb.demo.trek.active.v1.${userId}`,
   history: (userId: string) => `rb.demo.trek.history.v1.${userId}`,
 } as const;
 
-function baseStationCodeFor(stationId: string): string | null {
-  return DEMO_BASE_STATIONS.find((s) => s.id === stationId)?.manualCode ?? null;
+function baseStationCodeFor(catalog: TrekCatalog, stationId: string): string | null {
+  return catalog.stations.find((s) => s.id === stationId)?.manualCode ?? null;
 }
 
 function createId(prefix: string): string {
@@ -83,7 +82,7 @@ function isActiveTrek(value: unknown): value is ActiveTrek {
  * Phase 2 builds stored treks without the Phase 3 status fields — default them so an
  * in-progress demo trek survives the app update instead of being discarded.
  */
-function normalizeActiveTrek(trek: ActiveTrek): ActiveTrek {
+function normalizeActiveTrek(trek: ActiveTrek, catalog: TrekCatalog): ActiveTrek {
   const raw = trek as Partial<ActiveTrek> & ActiveTrek;
   return {
     ...raw,
@@ -103,7 +102,7 @@ function normalizeActiveTrek(trek: ActiveTrek): ActiveTrek {
     baseStationCode:
       typeof raw.baseStationCode === 'string'
         ? raw.baseStationCode
-        : baseStationCodeFor(raw.baseStationId),
+        : baseStationCodeFor(catalog, raw.baseStationId),
     returnTrip: raw.returnTrip && typeof raw.returnTrip === 'object' ? raw.returnTrip : null,
     splits: Array.isArray(raw.splits) ? raw.splits : [],
     // Phase 3 demo check-ins predate direction/headcount fields.
@@ -130,11 +129,15 @@ function isPastTrek(value: unknown): value is PastTrekSummary {
 
 /**
  * Local, persistent, offline-first trek repository for Expo Go demos.
- * Routes & base stations are static seed data; active trek + history live in safeStorage.
+ * Routes & base stations come from the catalog; active trek + history live in safeStorage.
  */
-class DemoTrekService implements ITrekRepository {
+export class DemoTrekService implements ITrekRepository {
+  constructor(private readonly catalog: TrekCatalogSource) {}
+
   getDemoBaseQrPayload(): string {
-    return DEMO_DEFAULT_BASE_PAYLOAD;
+    const { stations } = this.catalog.current();
+    const seeded = stations.some((s) => s.qrCodePayload === DEMO_DEFAULT_BASE_PAYLOAD);
+    return seeded ? DEMO_DEFAULT_BASE_PAYLOAD : (stations[0]?.qrCodePayload ?? DEMO_DEFAULT_BASE_PAYLOAD);
   }
 
   async resolveBaseStation(payloadOrCode: string): Promise<Result<BaseStation, AppError>> {
@@ -152,7 +155,8 @@ class DemoTrekService implements ITrekRepository {
           )
         );
       }
-      const station = DEMO_BASE_STATIONS.find((s) => s.id === parsed.stationId);
+      const { stations } = await this.catalog.load();
+      const station = stations.find((s) => s.id === parsed.stationId);
       return station
         ? ok(station)
         : err(createAppError('TREK_STATION_NOT_FOUND', 'This base station is not registered yet.'));
@@ -170,7 +174,8 @@ class DemoTrekService implements ITrekRepository {
       );
     }
     const code = normalizeStationCode(raw);
-    const station = DEMO_BASE_STATIONS.find((s) => s.manualCode === code);
+    const { stations } = await this.catalog.load();
+    const station = stations.find((s) => s.manualCode === code);
     return station
       ? ok(station)
       : err(
@@ -181,15 +186,17 @@ class DemoTrekService implements ITrekRepository {
   }
 
   async listRoutesForStation(stationId: string): Promise<Result<Route[], AppError>> {
-    const station = DEMO_BASE_STATIONS.find((s) => s.id === stationId);
+    const { routes, stations } = await this.catalog.load();
+    const station = stations.find((s) => s.id === stationId);
     if (!station) {
       return err(createAppError('TREK_STATION_NOT_FOUND', 'This base station is not registered yet.'));
     }
-    return ok(DEMO_ROUTES.filter((r) => station.routeIds.includes(r.id)));
+    return ok(routes.filter((r) => station.routeIds.includes(r.id)));
   }
 
   async getRoute(routeId: string): Promise<Result<Route, AppError>> {
-    const route = DEMO_ROUTES.find((r) => r.id === routeId);
+    const { routes } = await this.catalog.load();
+    const route = routes.find((r) => r.id === routeId);
     return route
       ? ok(route)
       : err(createAppError('TREK_ROUTE_NOT_FOUND', 'That route is no longer available.'));
@@ -203,7 +210,7 @@ class DemoTrekService implements ITrekRepository {
         await safeStorage.remove(STORAGE_KEYS.active(userId));
         return ok(null);
       }
-      return ok(normalizeActiveTrek(stored));
+      return ok(normalizeActiveTrek(stored, this.catalog.current()));
     } catch (cause) {
       return err(createAppError('STORAGE_ERROR', 'Unable to load your active trek.', { cause }));
     }
@@ -273,7 +280,7 @@ class DemoTrekService implements ITrekRepository {
       returnTrip: null,
       splits: [],
       scannerMemberId: null,
-      baseStationCode: baseStationCodeFor(draft.baseStationId),
+      baseStationCode: baseStationCodeFor(this.catalog.current(), draft.baseStationId),
     };
 
     try {
@@ -509,5 +516,3 @@ class DemoTrekService implements ITrekRepository {
     });
   }
 }
-
-export const demoTrekService: ITrekRepository = new DemoTrekService();

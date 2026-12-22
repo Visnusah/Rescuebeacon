@@ -52,3 +52,11 @@ export const apiTrekSync: TrekSyncTarget = {
     }
   },
 };
+
+/** Published routes and base stations (`GET /v1/catalog`), or null when out of reach. */
+export async function fetchTrekCatalog(): Promise<unknown> {
+  const idToken = await getCurrentIdToken();
+  if (!idToken) return null;
+  const res = await apiRequest<unknown>('/v1/catalog', { idToken });
+  return res.ok ? res.value : null;
+}
