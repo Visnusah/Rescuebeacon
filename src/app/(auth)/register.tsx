@@ -29,6 +29,8 @@ import {
   validateEmail,
   validateFullName,
   validateOtpCode,
+  toMobile10,
+  validateMobile10,
   validatePhone,
 } from '@/domain/validators/auth.validators';
 import { ConsentCheckboxRow } from '@/features/auth/components/ConsentCheckboxRow';
@@ -179,14 +181,23 @@ export default function RegisterRoute() {
       return setLocalError('Please enter an emergency contact name and relation.');
     }
 
-    const contactPhoneErr = validatePhone(
-      draft.safetyProfile.emergencyContact.phone,
-      'Emergency contact phone'
-    );
+    const contactPhone = draft.safetyProfile.emergencyContact.phone;
+    const contactPhoneErr = validateMobile10(contactPhone, 'Emergency contact mobile');
     if (contactPhoneErr) return setLocalError(contactPhoneErr);
 
     const contactEmailErr = validateEmail(draft.safetyProfile.emergencyContact.email);
     if (contactEmailErr) return setLocalError('Enter a valid emergency contact email.');
+
+    updateDraft((p) => ({
+      ...p,
+      safetyProfile: {
+        ...p.safetyProfile,
+        emergencyContact: {
+          ...p.safetyProfile.emergencyContact,
+          phone: toMobile10(contactPhone) ?? contactPhone,
+        },
+      },
+    }));
 
     void safeHaptics.tap();
     setStep(4);
@@ -463,7 +474,7 @@ export default function RegisterRoute() {
                             },
                           }))
                         }
-                        placeholder="+977 980-445-1029"
+                        placeholder="10-digit mobile number"
                         keyboardType="phone-pad"
                       />
                       <GlassTextInput

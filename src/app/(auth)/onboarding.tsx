@@ -26,7 +26,6 @@ import { SafeWidget } from '@/core/errors/SafeWidget';
 import { safeHaptics } from '@/core/platform/haptics';
 import { useAppTheme } from '@/core/theme/ThemeContext';
 import { Fonts, Radii, TouchTargets } from '@/core/theme/tokens';
-import { useAuthStore } from '@/state/useAuthStore';
 
 interface OnboardingSlide {
   readonly id: string;
@@ -73,15 +72,13 @@ export default function OnboardingRoute() {
   const router = useRouter();
   const { width } = useWindowDimensions();
   const { palette } = useAppTheme();
-  const completeOnboarding = useAuthStore((s) => s.completeOnboarding);
   const listRef = useRef<FlatList<OnboardingSlide>>(null);
   const [activeIndex, setActiveIndex] = useState(0);
   // A horizontal list doesn't stretch its pages, so they get the measured height.
   const [pagerHeight, setPagerHeight] = useState(0);
   const isLastSlide = activeIndex === SLIDES.length - 1;
 
-  const finish = async (openLogin: boolean) => {
-    await completeOnboarding();
+  const finish = (openLogin: boolean) => {
     router.replace(
       openLogin ? { pathname: '/(auth)/login', params: { open: '1' } } : '/(auth)/login'
     );
@@ -133,12 +130,12 @@ export default function OnboardingRoute() {
           <GlassButton
             label={isLastSlide ? 'Get started' : 'Continue'}
             style={styles.pill}
-            onPress={() => (isLastSlide ? void finish(false) : goTo(activeIndex + 1))}
+            onPress={() => (isLastSlide ? finish(false) : goTo(activeIndex + 1))}
           />
           <Pressable
             onPress={() => {
               void safeHaptics.tap();
-              void finish(isLastSlide);
+              finish(isLastSlide);
             }}
             accessibilityRole="button"
             style={({ pressed }) => [styles.secondary, pressed && styles.pressed]}

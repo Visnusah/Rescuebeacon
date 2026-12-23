@@ -8,7 +8,6 @@
     "scheme": "rescuebeacon",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "icon": "./assets/expo.icon",
       "supportsTablet": false,
       "infoPlist": {
         "NSFaceIDUsageDescription": "RescueBeacon uses Face ID to quickly unlock your hiker safety profile."
@@ -18,14 +17,13 @@
       "adaptiveIcon": {
         "backgroundColor": "#0A0A0B",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
-        "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
       "permissions": [
         "android.permission.CAMERA"
       ],
-      "package": "com.kamleshsah514.rescuebeacon"
+      "package": "com.rescuebeacon.visnusah"
     },
     "web": {
       "output": "single",
@@ -52,8 +50,10 @@
         "expo-splash-screen",
         {
           "backgroundColor": "#0A0A0B",
-          "image": "./assets/images/splash-icon.png",
-          "imageWidth": 76
+          "android": {
+            "image": "./assets/images/splash-icon.png",
+            "imageWidth": 96
+          }
         }
       ]
     ],

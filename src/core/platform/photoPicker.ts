@@ -7,7 +7,7 @@ export type PhotoSource = 'library' | 'camera';
 export type PhotoPickResult =
   | { readonly status: 'picked'; readonly base64: string }
   | { readonly status: 'cancelled' }
-  /** Camera permission is off; the user has to allow it in Settings. */
+  /** The user said no to the camera or their photos; only Settings can turn it back on. */
   | { readonly status: 'denied' }
   | { readonly status: 'failed' };
 
@@ -31,16 +31,21 @@ export const safePhotoPicker = {
         aspect: [1, 1],
         quality: 1,
       };
+      // Ask before opening either one. Android 13+ has no photo permission to ask for: its own
+      // picker opens and the app only receives the chosen photo.
+      const permission =
+        source === 'camera'
+          ? await ImagePicker.requestCameraPermissionsAsync()
+          : await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!permission.granted) return { status: 'denied' };
+
       let result: ImagePicker.ImagePickerResult;
       if (source === 'camera') {
-        const permission = await ImagePicker.requestCameraPermissionsAsync();
-        if (!permission.granted) return { status: 'denied' };
         result = await ImagePicker.launchCameraAsync({
           ...options,
           cameraType: ImagePicker.CameraType.front,
         });
       } else {
-        // The system library picker needs no permission: the app only gets the chosen photo.
         result = await ImagePicker.launchImageLibraryAsync(options);
       }
       const asset = result.canceled ? undefined : result.assets[0];

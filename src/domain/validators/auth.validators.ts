@@ -35,6 +35,31 @@ export function validatePhone(phone: string, label = 'Phone number'): string | n
   return null;
 }
 
+const NEPAL_DIAL_CODE = '977';
+
+/** The bare 10-digit mobile number, or null. A Nepal prefix (+977, 00977 or a leading 0) is dropped. */
+export function toMobile10(phone: string): string | null {
+  const trimmed = phone.trim();
+  let digits = trimmed.replace(/\D/g, '');
+  const international = trimmed.startsWith('+') || digits.startsWith('00');
+  if (digits.startsWith('00')) digits = digits.slice(2);
+
+  if (digits.length === 13 && digits.startsWith(NEPAL_DIAL_CODE)) {
+    digits = digits.slice(NEPAL_DIAL_CODE.length);
+  } else if (international) {
+    // Another country's code would otherwise be counted as part of the 10 digits.
+    return null;
+  } else if (digits.length === 11 && digits.startsWith('0')) {
+    digits = digits.slice(1);
+  }
+  return digits.length === 10 ? digits : null;
+}
+
+export function validateMobile10(phone: string, label = 'Mobile number'): string | null {
+  if (!/\d/.test(phone)) return `Please enter ${label.toLowerCase()}.`;
+  return toMobile10(phone) ? null : `${label} should be 10 digits.`;
+}
+
 export function evaluatePasswordStrength(password: string): PasswordStrength {
   const length = password.length;
   if (length === 0) {

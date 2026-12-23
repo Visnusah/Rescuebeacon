@@ -5,10 +5,13 @@ import type { SafetyProfile } from '../../entities/user.entity';
 import {
   applySafetyProfileEdit,
   formatBloodType,
-  formatEmergencyContact,
   profileSubtitle,
-  safetyProfileToEditInput,
-  validateSafetyProfileEdit,
+  safetyProfileEditError,
+  toEmergencyContactInput,
+  toPersonalDetailsInput,
+  validateEmailChange,
+  validateEmergencyContact,
+  validatePersonalDetails,
 } from '../profile.validators';
 
 const PROFILE: SafetyProfile = {
@@ -23,58 +26,108 @@ const PROFILE: SafetyProfile = {
   medicalNotes: 'No known allergies',
 };
 
-describe('safety profile edit', () => {
+describe('your details', () => {
   it('round-trips the editable fields', () => {
-    expect(safetyProfileToEditInput(PROFILE)).toEqual({
-      emergencyContactName: 'Sita Khadka (Mother)',
-      emergencyContactPhone: '+977 984-112-0000',
+    expect(toPersonalDetailsInput(PROFILE)).toEqual({
+      phone: '+977 980-412-8890',
       bloodType: 'O+',
       medicalNotes: 'No known allergies',
     });
-    expect(safetyProfileToEditInput(null).emergencyContactName).toBe('');
+    expect(validatePersonalDetails(toPersonalDetailsInput(PROFILE))).toBeNull();
+    expect(toPersonalDetailsInput(null)).toEqual({ phone: '', bloodType: null, medicalNotes: '' });
   });
 
-  it('validates name, phone and note length', () => {
-    expect(validateSafetyProfileEdit(safetyProfileToEditInput(PROFILE))).toBeNull();
-    const errors = validateSafetyProfileEdit({
-      emergencyContactName: ' S ',
-      emergencyContactPhone: '12',
+  it('checks the number and note length', () => {
+    const errors = validatePersonalDetails({
+      phone: '12',
       bloodType: null,
       medicalNotes: 'x'.repeat(281),
     });
-    expect(Object.keys(errors ?? {}).sort()).toEqual([
-      'emergencyContactName',
-      'emergencyContactPhone',
-      'medicalNotes',
-    ]);
+    expect(Object.keys(errors ?? {}).sort()).toEqual(['medicalNotes', 'phone']);
   });
 
-  it('applies an edit and keeps fields the sheet does not touch', () => {
+  it('leaves the emergency contact and altitude alone', () => {
     const next = applySafetyProfileEdit(PROFILE, {
-      emergencyContactName: '  Maya   Rai ',
-      emergencyContactPhone: ' 9801234567 ',
-      bloodType: 'unknown',
-      medicalNotes: '   ',
+      section: 'personal',
+      input: { phone: ' 9801234567 ', bloodType: 'unknown', medicalNotes: '   ' },
     });
-    expect(next.emergencyContact).toEqual({
-      nameAndRelation: 'Maya Rai',
+    expect(next).toEqual({
+      ...PROFILE,
       phone: '9801234567',
+      bloodType: 'unknown',
+      medicalNotes: null,
+    });
+  });
+});
+
+describe('emergency contact', () => {
+  const contact = { name: 'Maya Rai', phone: '9801234567', email: 'maya@example.org' };
+
+  it('shows a saved +977 number as 10 digits', () => {
+    expect(toEmergencyContactInput(PROFILE)).toEqual({
+      name: 'Sita Khadka (Mother)',
+      phone: '9841120000',
       email: 'sita@example.org',
     });
-    expect(next.phone).toBe(PROFILE.phone);
-    expect(next.altitudeExperience).toBe('moderate_3000_4500');
-    expect(next.bloodType).toBe('unknown');
-    expect(next.medicalNotes).toBeNull();
+    expect(toEmergencyContactInput(null)).toEqual({ name: '', phone: '', email: '' });
+  });
+
+  it('needs a name, a 10-digit number and an email', () => {
+    expect(validateEmergencyContact(contact, '')).toBeNull();
+    const errors = validateEmergencyContact({ name: ' S ', phone: '98012', email: 'nope' }, '');
+    expect(Object.keys(errors ?? {}).sort()).toEqual(['email', 'name', 'phone']);
+    expect(errors?.phone).toBe('Mobile number should be 10 digits.');
+  });
+
+  it('accepts an older saved number only while it is untouched', () => {
+    const older = '+44 7700 900123';
+    expect(validateEmergencyContact({ ...contact, phone: older }, older)).toBeNull();
+    expect(validateEmergencyContact({ ...contact, phone: `${older}4` }, older)?.phone).toBeDefined();
+    expect(validateEmergencyContact({ ...contact, phone: '' }, '')?.phone).toBeDefined();
+  });
+
+  it('saves tidy values and leaves personal details alone', () => {
+    const next = applySafetyProfileEdit(PROFILE, {
+      section: 'contact',
+      input: { name: '  Maya   Rai ', phone: '+977 980-123-4567', email: ' Maya@Example.org ' },
+    });
+    expect(next).toEqual({
+      ...PROFILE,
+      emergencyContact: {
+        nameAndRelation: 'Maya Rai',
+        phone: '9801234567',
+        email: 'maya@example.org',
+      },
+    });
+  });
+
+  it('can be the first thing saved on an empty profile', () => {
+    const edit = { section: 'contact', input: contact } as const;
+    expect(safetyProfileEditError(null, edit)).toBeNull();
+    expect(applySafetyProfileEdit(null, edit).phone).toBe('');
+    expect(
+      safetyProfileEditError(null, { section: 'contact', input: { ...contact, phone: '1' } })
+    ).toBe('Mobile number should be 10 digits.');
+  });
+});
+
+describe('email change', () => {
+  it('needs a different, valid address and the password', () => {
+    const now = 'asha@example.org';
+    expect(validateEmailChange({ newEmail: 'new@example.org', password: 'x' }, now)).toBeNull();
+    expect(validateEmailChange({ newEmail: ' ASHA@example.org', password: 'x' }, now)).toEqual({
+      newEmail: 'That’s already your email address.',
+    });
+    const errors = validateEmailChange({ newEmail: 'nope', password: '' }, now);
+    expect(Object.keys(errors ?? {}).sort()).toEqual(['newEmail', 'password']);
   });
 });
 
 describe('profile labels', () => {
-  it('formats blood type and contact', () => {
+  it('formats blood group', () => {
     expect(formatBloodType('O+')).toBe('O+');
     expect(formatBloodType('unknown')).toBe('Unknown');
     expect(formatBloodType(null)).toBe('Not set');
-    expect(formatEmergencyContact(PROFILE)).toBe('Sita Khadka (Mother) · +977 984-112-0000');
-    expect(formatEmergencyContact(null)).toBe('Not set');
   });
 
   it('shows Leader while leading the active trek', () => {

@@ -18,6 +18,8 @@ interface StoredThemePrefs {
 }
 
 interface ThemeContextValue {
+  /** False until the saved theme is read; the native splash stays up so the wrong theme never flashes. */
+  isReady: boolean;
   mode: ThemeMode;
   resolvedMode: ResolvedThemeMode;
   palette: ThemePalette;
@@ -38,6 +40,7 @@ const ThemeContext = createContext<ThemeContextValue | null>(null);
 export function AppThemeProvider({ children }: { children: ReactNode }) {
   const systemScheme = useColorScheme();
   const [mode, setModeState] = useState<ThemeMode>('dark');
+  const [isReady, setIsReady] = useState(false);
   const [highContrast, setHighContrastState] = useState(false);
   const [reduceMotion, setReduceMotionState] = useState(false);
   const [systemReduceMotion, setSystemReduceMotion] = useState(false);
@@ -45,7 +48,9 @@ export function AppThemeProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let mounted = true;
     safeStorage.getJson<StoredThemePrefs>(THEME_PREFS_KEY).then((prefs) => {
-      if (!mounted || !prefs) return;
+      if (!mounted) return;
+      setIsReady(true);
+      if (!prefs) return;
       if (prefs.mode === 'dark' || prefs.mode === 'light' || prefs.mode === 'system') {
         setModeState(prefs.mode);
       }
@@ -112,6 +117,7 @@ export function AppThemeProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<ThemeContextValue>(
     () => ({
+      isReady,
       mode,
       resolvedMode,
       palette,
@@ -123,7 +129,7 @@ export function AppThemeProvider({ children }: { children: ReactNode }) {
       setHighContrast,
       setReduceMotion,
     }),
-    [mode, resolvedMode, palette, highContrast, reduceMotion, systemReduceMotion, setMode, setHighContrast, setReduceMotion]
+    [isReady, mode, resolvedMode, palette, highContrast, reduceMotion, systemReduceMotion, setMode, setHighContrast, setReduceMotion]
   );
 
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
@@ -133,6 +139,7 @@ export function useAppTheme(): ThemeContextValue {
   const ctx = useContext(ThemeContext);
   if (!ctx) {
     return {
+      isReady: true,
       mode: 'dark',
       resolvedMode: 'dark',
       palette: DarkPalette,

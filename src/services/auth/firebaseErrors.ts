@@ -55,6 +55,50 @@ export function mapFirebaseAuthError(error: unknown): AppError {
   }
 }
 
+/** Same codes while moving an account to a new address, where only the password can be wrong. */
+export function mapEmailChangeError(error: unknown): AppError {
+  switch (errorCode(error)) {
+    case 'auth/invalid-credential':
+    case 'auth/invalid-login-credentials':
+    case 'auth/wrong-password':
+      return createAppError('AUTH_INVALID_CREDENTIALS', 'That password is incorrect.', {
+        field: 'password',
+      });
+    case 'auth/email-already-in-use':
+      return createAppError('AUTH_ACCOUNT_EXISTS', 'Another account already uses this email.', {
+        field: 'newEmail',
+      });
+    case 'auth/network-request-failed':
+      return createAppError(
+        'NETWORK_UNAVAILABLE',
+        'No connection. Changing your email needs signal.'
+      );
+    case 'auth/operation-not-allowed':
+      return createAppError(
+        'UNEXPECTED_ERROR',
+        'Firebase refused this email change. Check Authentication → Settings → User actions.',
+        { cause: error }
+      );
+    case 'auth/invalid-email':
+    case 'auth/user-disabled':
+    case 'auth/too-many-requests':
+    case 'auth/requires-recent-login':
+    case 'auth/user-token-expired':
+      return mapFirebaseAuthError(error);
+    default:
+      return createAppError('UNEXPECTED_ERROR', 'Your email couldn’t be changed. Try again.', {
+        cause: error,
+      });
+  }
+}
+
+/** True when Firebase ended the sign-in, which it does once a new address is verified. */
+export function isSignInEnded(error: unknown): boolean {
+  return ['auth/user-token-expired', 'auth/invalid-user-token', 'auth/user-not-found'].includes(
+    errorCode(error)
+  );
+}
+
 /** The same codes mean different things after a Google sign-in, where no password was typed. */
 export function mapGoogleSignInError(error: unknown): AppError {
   switch (errorCode(error)) {

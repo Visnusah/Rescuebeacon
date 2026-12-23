@@ -44,7 +44,13 @@ export function ProfilePhotoSheet({ hasPhoto, onClose, onSave }: ProfilePhotoShe
     }
     setBusy(null);
     if (picked.status === 'denied') {
-      setProblem({ title: 'Camera access is off. Allow it in Settings.', settings: true });
+      setProblem({
+        title:
+          source === 'camera'
+            ? 'Camera access is off. Allow it in Settings to take a photo.'
+            : 'Photo access is off. Allow it in Settings to choose a photo.',
+        settings: true,
+      });
     } else if (picked.status === 'failed') {
       setProblem({ title: 'That photo couldn’t be opened. Try another one.', settings: false });
     }

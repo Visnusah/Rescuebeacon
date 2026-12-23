@@ -1,7 +1,7 @@
 import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 import { Camera, CircleCheck, Layers, LogOut, RotateCcw } from 'lucide-react-native';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Alert, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 import { GlassButton } from '@/components/inputs/GlassButton';
 import { GlassCard } from '@/components/layout/GlassCard';
@@ -14,12 +14,14 @@ import { Radii, TouchTargets, type ThemeMode } from '@/core/theme/tokens';
 import { memberInitials } from '@/domain/status/trekGroup';
 import {
   formatBloodType,
-  formatEmergencyContact,
   profileSubtitle,
+  type SafetyProfileEdit,
 } from '@/domain/validators/profile.validators';
 import { useAuthStore } from '@/state/useAuthStore';
 import { useTrekStore } from '@/state/useTrekStore';
-import { EditSafetyProfileSheet } from './EditSafetyProfileSheet';
+import { ChangeEmailSheet } from './ChangeEmailSheet';
+import { EditEmergencyContactSheet } from './EditEmergencyContactSheet';
+import { EditPersonalDetailsSheet } from './EditPersonalDetailsSheet';
 import { ProfilePhotoSheet } from './ProfilePhotoSheet';
 
 const MODE_OPTIONS: readonly { id: ThemeMode; label: string }[] = [
@@ -27,6 +29,8 @@ const MODE_OPTIONS: readonly { id: ThemeMode; label: string }[] = [
   { id: 'light', label: 'Light' },
   { id: 'system', label: 'Auto' },
 ];
+
+type OpenSheet = 'personal' | 'email' | 'contact' | 'photo';
 
 /** Phase 6 — Profile & Settings. */
 export function ProfileScreen() {
@@ -40,8 +44,30 @@ export function ProfileScreen() {
   const activeTrek = useTrekStore((s) => s.activeTrek);
   const resetTrekStore = useTrekStore((s) => s.reset);
   const updateAvatar = useAuthStore((s) => s.updateAvatar);
-  const [editing, setEditing] = useState(false);
-  const [photoOpen, setPhotoOpen] = useState(false);
+  const canChangeEmail = useAuthStore((s) => s.canChangeEmail);
+  const pendingEmail = useAuthStore((s) => s.pendingEmailChange?.newEmail ?? null);
+  const [sheet, setSheet] = useState<OpenSheet | null>(null);
+  /** null until known, so a Google account never flashes a Change button. */
+  const [emailEditable, setEmailEditable] = useState<boolean | null>(null);
+  const userId = user?.id;
+
+  useEffect(() => {
+    let current = true;
+    void canChangeEmail().then((editable) => {
+      if (current) setEmailEditable(editable);
+    });
+    return () => {
+      current = false;
+    };
+  }, [canChangeEmail, userId]);
+
+  const closeSheet = () => setSheet(null);
+
+  const saveProfile = async (edit: SafetyProfileEdit) => {
+    const message = await updateSafetyProfile(edit);
+    if (!message) void safeHaptics.success();
+    return message;
+  };
 
   const doSignOut = async () => {
     await signOut();
@@ -72,6 +98,7 @@ export function ProfileScreen() {
   };
 
   const profile = user?.safetyProfile ?? null;
+  const contact = profile?.emergencyContact;
 
   return (
     <>
@@ -81,7 +108,7 @@ export function ProfileScreen() {
             <Pressable
               onPress={() => {
                 void safeHaptics.tap();
-                setPhotoOpen(true);
+                setSheet('photo');
               }}
               accessibilityRole="button"
               accessibilityLabel={user?.avatarUrl ? 'Change profile photo' : 'Add profile photo'}
@@ -121,17 +148,61 @@ export function ProfileScreen() {
           </View>
         </SafeWidget>
 
-        <SafeWidget name="SafetyProfileCard">
+        <SafeWidget name="PersonalDetailsCard">
           <GlassCard radius={Radii.xl} padding={22}>
             <View style={styles.cardHeader}>
               <Text style={[styles.cardTitle, { color: palette.textPrimary }]}>
-                Safety profile
+                Your details
               </Text>
-              <SmallPill label="Edit" onPress={() => setEditing(true)} />
+              <SmallPill
+                label="Edit"
+                hint="Edit your details"
+                onPress={() => setSheet('personal')}
+              />
             </View>
-            <InfoRow label="Emergency contact" value={formatEmergencyContact(profile)} first />
-            <InfoRow label="Blood type" value={formatBloodType(profile?.bloodType)} />
+            <View style={styles.emailRow}>
+              <View style={styles.flex}>
+                <Text style={[styles.infoLabel, { color: palette.textSecondary }]}>Email</Text>
+                <Text style={[styles.emailStatus, { color: palette.textMuted }]}>
+                  {pendingEmail
+                    ? 'Waiting for you to open the link'
+                    : `${user?.emailVerified ? 'Verified' : 'Not verified'}${
+                        emailEditable === false ? ' · from your Google account' : ''
+                      }`}
+                </Text>
+              </View>
+              {emailEditable ? (
+                <SmallPill
+                  label={pendingEmail ? 'Finish' : 'Change'}
+                  hint={pendingEmail ? 'Finish changing your email' : 'Change your email'}
+                  onPress={() => setSheet('email')}
+                />
+              ) : null}
+            </View>
+            <Text style={[styles.emailValue, { color: palette.textPrimary }]}>
+              {user?.email ?? 'Not set'}
+            </Text>
+            <InfoRow label="Contact number" value={profile?.phone || 'Not set'} />
+            <InfoRow label="Blood group" value={formatBloodType(profile?.bloodType)} />
             <InfoRow label="Medical notes" value={profile?.medicalNotes ?? 'None'} />
+          </GlassCard>
+        </SafeWidget>
+
+        <SafeWidget name="EmergencyContactCard">
+          <GlassCard radius={Radii.xl} padding={22}>
+            <View style={styles.cardHeader}>
+              <Text style={[styles.cardTitle, { color: palette.textPrimary }]}>
+                Emergency contact
+              </Text>
+              <SmallPill
+                label={contact?.phone ? 'Edit' : 'Add'}
+                hint={`${contact?.phone ? 'Edit' : 'Add'} emergency contact`}
+                onPress={() => setSheet('contact')}
+              />
+            </View>
+            <InfoRow label="Name" value={contact?.nameAndRelation || 'Not set'} first />
+            <InfoRow label="Mobile number" value={contact?.phone || 'Not set'} />
+            <InfoRow label="Email" value={contact?.email || 'Not set'} />
           </GlassCard>
         </SafeWidget>
 
@@ -182,27 +253,42 @@ export function ProfileScreen() {
       </TabScreenScaffold>
 
       <SheetSlot>
-        {editing ? (
-          <SafeWidget name="EditSafetyProfileSheet">
-            <EditSafetyProfileSheet
+        {sheet === 'personal' ? (
+          <SafeWidget name="EditPersonalDetailsSheet">
+            <EditPersonalDetailsSheet
               profile={profile}
               busy={isAuthBusy}
-              onClose={() => setEditing(false)}
-              onSave={async (input) => {
-                const message = await updateSafetyProfile(input);
-                if (!message) void safeHaptics.success();
-                return message;
-              }}
+              onClose={closeSheet}
+              onSave={(input) => saveProfile({ section: 'personal', input })}
             />
           </SafeWidget>
         ) : null}
       </SheetSlot>
       <SheetSlot>
-        {photoOpen ? (
+        {sheet === 'contact' ? (
+          <SafeWidget name="EditEmergencyContactSheet">
+            <EditEmergencyContactSheet
+              profile={profile}
+              busy={isAuthBusy}
+              onClose={closeSheet}
+              onSave={(input) => saveProfile({ section: 'contact', input })}
+            />
+          </SafeWidget>
+        ) : null}
+      </SheetSlot>
+      <SheetSlot>
+        {sheet === 'email' && user ? (
+          <SafeWidget name="ChangeEmailSheet">
+            <ChangeEmailSheet currentEmail={user.email} onClose={closeSheet} />
+          </SafeWidget>
+        ) : null}
+      </SheetSlot>
+      <SheetSlot>
+        {sheet === 'photo' ? (
           <SafeWidget name="ProfilePhotoSheet">
             <ProfilePhotoSheet
               hasPhoto={Boolean(user?.avatarUrl)}
-              onClose={() => setPhotoOpen(false)}
+              onClose={closeSheet}
               onSave={updateAvatar}
             />
           </SafeWidget>
@@ -327,13 +413,22 @@ function SwitchRow({
   );
 }
 
-function SmallPill({ label, onPress }: { label: string; onPress: () => void }) {
+function SmallPill({
+  label,
+  hint,
+  onPress,
+}: {
+  label: string;
+  /** Full action, read by screen readers. */
+  hint: string;
+  onPress: () => void;
+}) {
   const { palette, highContrast } = useAppTheme();
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={`${label} safety profile`}
+      accessibilityLabel={hint}
       style={({ pressed }) => [
         styles.smallPill,
         {
@@ -414,6 +509,9 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
   },
   infoLabel: { fontSize: 16 },
+  emailRow: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  emailValue: { fontSize: 16, fontWeight: '500', marginTop: 8, marginBottom: 14 },
+  emailStatus: { fontSize: 14, lineHeight: 19, marginTop: 2 },
   infoValue: { fontSize: 16, fontWeight: '500', flexShrink: 1, textAlign: 'right' },
   segment: {
     flexDirection: 'row',

@@ -16,12 +16,15 @@ import type {
 import type {
   GoogleSignInOutcome,
   IAuthRepository,
+  PendingEmailChange,
   SignInResponse,
 } from '@/domain/repositories/auth.repository';
 import {
   applySafetyProfileEdit,
-  validateSafetyProfileEdit,
-  type SafetyProfileEditInput,
+  safetyProfileEditError,
+  validateEmailChange,
+  type EmailChangeInput,
+  type SafetyProfileEdit,
 } from '@/domain/validators/profile.validators';
 import {
   evaluatePasswordStrength,
@@ -35,7 +38,8 @@ const STORAGE_KEYS = {
   users: 'rb.demo.users.v1',
   session: 'rb.demo.session.v1',
   lastUserId: 'rb.demo.lastUserId.v1',
-  onboardingDone: 'rb.onboarding.done.v1',
+  /** Set by a finished sign-in or sign-up, and kept after signing out. */
+  accountUsed: 'rb.account.used.v1',
 } as const;
 
 interface StoredDemoUserRecord {
@@ -135,41 +139,37 @@ class DemoAuthService implements IAuthRepository {
 
   async hydrateSession(): Promise<Result<AuthStateSnapshot, AppError>> {
     try {
-      const [users, session, onboardingFlag] = await Promise.all([
+      const [users, session, accountFlag] = await Promise.all([
         this.loadUsers(),
         safeStorage.getJson<AuthSession>(STORAGE_KEYS.session),
-        safeStorage.getString(STORAGE_KEYS.onboardingDone),
+        safeStorage.getString(STORAGE_KEYS.accountUsed),
       ]);
 
-      const hasCompletedOnboarding = onboardingFlag === 'true';
+      const hasUsedAccount = accountFlag === 'true';
 
       if (!session) {
-        return ok({ user: null, session: null, hasCompletedOnboarding });
+        return ok({ user: null, session: null, hasUsedAccount });
       }
 
       const match = users.find((record) => record.user.id === session.userId);
       if (!match) {
         await safeStorage.remove(STORAGE_KEYS.session);
-        return ok({ user: null, session: null, hasCompletedOnboarding });
+        return ok({ user: null, session: null, hasUsedAccount });
       }
 
+      await safeStorage.setString(STORAGE_KEYS.accountUsed, 'true');
       return ok({
         user: match.user,
         session,
-        hasCompletedOnboarding,
+        hasUsedAccount: true,
       });
     } catch (cause) {
       return err(createAppError('STORAGE_ERROR', 'Unable to restore local session.', { cause }));
     }
   }
 
-  async markOnboardingComplete(): Promise<Result<void, AppError>> {
-    await safeStorage.setString(STORAGE_KEYS.onboardingDone, 'true');
-    return ok(undefined);
-  }
-
-  async resetOnboardingForDemo(): Promise<Result<void, AppError>> {
-    await safeStorage.remove(STORAGE_KEYS.onboardingDone);
+  async forgetAccountUsed(): Promise<Result<void, AppError>> {
+    await safeStorage.remove(STORAGE_KEYS.accountUsed);
     return ok(undefined);
   }
 
@@ -201,7 +201,7 @@ class DemoAuthService implements IAuthRepository {
     await Promise.all([
       safeStorage.setJson(STORAGE_KEYS.session, session),
       safeStorage.setString(STORAGE_KEYS.lastUserId, found.user.id),
-      safeStorage.setString(STORAGE_KEYS.onboardingDone, 'true'),
+      safeStorage.setString(STORAGE_KEYS.accountUsed, 'true'),
     ]);
 
     return ok({ user: found.user, session });
@@ -247,7 +247,7 @@ class DemoAuthService implements IAuthRepository {
     await Promise.all([
       safeStorage.setJson(STORAGE_KEYS.session, session),
       safeStorage.setString(STORAGE_KEYS.lastUserId, targetRecord.user.id),
-      safeStorage.setString(STORAGE_KEYS.onboardingDone, 'true'),
+      safeStorage.setString(STORAGE_KEYS.accountUsed, 'true'),
     ]);
 
     return ok({ user: targetRecord.user, session });
@@ -263,22 +263,65 @@ class DemoAuthService implements IAuthRepository {
     await Promise.all([
       safeStorage.setJson(STORAGE_KEYS.session, session),
       safeStorage.setString(STORAGE_KEYS.lastUserId, found.user.id),
-      safeStorage.setString(STORAGE_KEYS.onboardingDone, 'true'),
+      safeStorage.setString(STORAGE_KEYS.accountUsed, 'true'),
     ]);
     return ok({ status: 'signed_in', user: found.user, session });
   }
 
   async updateSafetyProfile(
     userId: string,
-    input: SafetyProfileEditInput
+    edit: SafetyProfileEdit
   ): Promise<Result<User, AppError>> {
-    const errors = validateSafetyProfileEdit(input);
-    const firstError = errors ? Object.values(errors)[0] : null;
-    if (firstError) return err(createAppError('VALIDATION_ERROR', firstError));
+    const record = (await this.loadUsers()).find((r) => r.user.id === userId);
+    const invalid = safetyProfileEditError(record?.user.safetyProfile ?? null, edit);
+    if (invalid) return err(createAppError('VALIDATION_ERROR', invalid));
     return this.patchUser(userId, (user) => ({
       ...user,
-      safetyProfile: applySafetyProfileEdit(user.safetyProfile, input),
+      safetyProfile: applySafetyProfileEdit(user.safetyProfile, edit),
     }));
+  }
+
+  async canChangeEmail(userId: string): Promise<boolean> {
+    // Demo Google accounts are stored without a password.
+    return (await this.loadUsers()).some((r) => r.user.id === userId && r.password !== '');
+  }
+
+  async requestEmailChange(
+    userId: string,
+    input: EmailChangeInput
+  ): Promise<Result<PendingEmailChange, AppError>> {
+    const users = await this.loadUsers();
+    const record = users.find((r) => r.user.id === userId);
+    if (!record) {
+      return err(createAppError('AUTH_SESSION_EXPIRED', 'Sign in again to change your email.'));
+    }
+    const errors = validateEmailChange(input, record.user.email);
+    const invalid = errors ? Object.values(errors)[0] : null;
+    if (invalid) return err(createAppError('VALIDATION_ERROR', invalid));
+    if (record.password !== input.password) {
+      return err(createAppError('AUTH_INVALID_CREDENTIALS', 'That password is incorrect.'));
+    }
+    const newEmail = normalizeEmail(input.newEmail);
+    if (users.some((r) => normalizeEmail(r.user.email) === newEmail)) {
+      return err(createAppError('AUTH_ACCOUNT_EXISTS', 'Another account already uses this email.'));
+    }
+    return ok({ newEmail, simulated: true });
+  }
+
+  /** No email exists in demo mode, so confirming always counts as "link opened". */
+  async confirmEmailChange(
+    userId: string,
+    input: EmailChangeInput
+  ): Promise<Result<SignInResponse, AppError>> {
+    const saved = await this.patchUser(userId, (user) => ({
+      ...user,
+      email: normalizeEmail(input.newEmail),
+      emailVerified: true,
+    }));
+    if (!saved.ok) return saved;
+    const session = buildSession(userId);
+    await safeStorage.setJson(STORAGE_KEYS.session, session);
+    return ok({ user: saved.value, session });
   }
 
   async updateAvatar(userId: string, photo: AvatarPhoto | null): Promise<Result<User, AppError>> {
@@ -519,7 +562,7 @@ class DemoAuthService implements IAuthRepository {
     await Promise.all([
       safeStorage.setJson(STORAGE_KEYS.session, session),
       safeStorage.setString(STORAGE_KEYS.lastUserId, newUser.id),
-      safeStorage.setString(STORAGE_KEYS.onboardingDone, 'true'),
+      safeStorage.setString(STORAGE_KEYS.accountUsed, 'true'),
     ]);
 
     return ok({ user: newUser, session });

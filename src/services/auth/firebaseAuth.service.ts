@@ -1,6 +1,8 @@
 import {
   createUserWithEmailAndPassword,
+  EmailAuthProvider,
   GoogleAuthProvider,
+  reauthenticateWithCredential,
   reload,
   sendEmailVerification,
   sendPasswordResetEmail,
@@ -8,6 +10,7 @@ import {
   signInWithEmailAndPassword,
   signOut as firebaseSignOut,
   updateProfile,
+  verifyBeforeUpdateEmail,
   type User as FirebaseUser,
 } from 'firebase/auth';
 import { Platform } from 'react-native';
@@ -31,6 +34,7 @@ import type {
 import type {
   GoogleSignInOutcome,
   IAuthRepository,
+  PendingEmailChange,
   SignInResponse,
 } from '@/domain/repositories/auth.repository';
 import {
@@ -41,17 +45,25 @@ import {
 } from '@/domain/validators/auth.validators';
 import {
   applySafetyProfileEdit,
-  validateSafetyProfileEdit,
-  type SafetyProfileEditInput,
+  safetyProfileEditError,
+  validateEmailChange,
+  type EmailChangeInput,
+  type SafetyProfileEdit,
 } from '@/domain/validators/profile.validators';
 import { apiRequest } from '@/services/api/apiClient';
 import { saveAvatar } from '@/services/api/avatarUpload';
-import { mapFirebaseAuthError, mapGoogleSignInError } from './firebaseErrors';
+import {
+  isSignInEnded,
+  mapEmailChangeError,
+  mapFirebaseAuthError,
+  mapGoogleSignInError,
+} from './firebaseErrors';
 
 const STORAGE_KEYS = {
   /** Last profile fetched from the API — lets a signed-in hiker open the app with no signal. */
   cachedUser: 'rb.fb.user.v1',
-  onboardingDone: 'rb.onboarding.done.v1',
+  /** Set by a finished sign-in or sign-up, and kept after signing out. */
+  accountUsed: 'rb.account.used.v1',
 } as const;
 
 const LINK_VALID_HOURS = 24;
@@ -122,15 +134,15 @@ class FirebaseAuthService implements IAuthRepository {
   private async signedIn(fbUser: FirebaseUser, user: User): Promise<SignInResponse> {
     await Promise.all([
       safeStorage.setJson(STORAGE_KEYS.cachedUser, user),
-      safeStorage.setString(STORAGE_KEYS.onboardingDone, 'true'),
+      safeStorage.setString(STORAGE_KEYS.accountUsed, 'true'),
     ]);
     return { user, session: await buildSession(fbUser, user.id) };
   }
 
   async hydrateSession(): Promise<Result<AuthStateSnapshot, AppError>> {
-    const hasCompletedOnboarding =
-      (await safeStorage.getString(STORAGE_KEYS.onboardingDone)) === 'true';
-    const signedOut = ok({ user: null, session: null, hasCompletedOnboarding });
+    const hasUsedAccount =
+      (await safeStorage.getString(STORAGE_KEYS.accountUsed)) === 'true';
+    const signedOut = ok({ user: null, session: null, hasUsedAccount });
 
     try {
       const auth = getFirebaseAuth();
@@ -141,7 +153,7 @@ class FirebaseAuthService implements IAuthRepository {
       const remote = await this.fetchProfile(fbUser);
       if (remote.ok) {
         const { user, session } = await this.signedIn(fbUser, remote.value);
-        return ok({ user, session, hasCompletedOnboarding: true });
+        return ok({ user, session, hasUsedAccount: true });
       }
 
       if (
@@ -156,10 +168,11 @@ class FirebaseAuthService implements IAuthRepository {
       // No signal / server down: trust the profile cached on this phone for the same account.
       const cached = await safeStorage.getJson<User>(STORAGE_KEYS.cachedUser);
       if (cached && cached.firebaseUid === fbUser.uid) {
+        await safeStorage.setString(STORAGE_KEYS.accountUsed, 'true');
         return ok({
           user: cached,
           session: await buildSession(fbUser, cached.id),
-          hasCompletedOnboarding: true,
+          hasUsedAccount: true,
         });
       }
       return signedOut;
@@ -168,13 +181,8 @@ class FirebaseAuthService implements IAuthRepository {
     }
   }
 
-  async markOnboardingComplete(): Promise<Result<void, AppError>> {
-    await safeStorage.setString(STORAGE_KEYS.onboardingDone, 'true');
-    return ok(undefined);
-  }
-
-  async resetOnboardingForDemo(): Promise<Result<void, AppError>> {
-    await safeStorage.remove(STORAGE_KEYS.onboardingDone);
+  async forgetAccountUsed(): Promise<Result<void, AppError>> {
+    await safeStorage.remove(STORAGE_KEYS.accountUsed);
     return ok(undefined);
   }
 
@@ -314,17 +322,15 @@ class FirebaseAuthService implements IAuthRepository {
 
   async updateSafetyProfile(
     userId: string,
-    input: SafetyProfileEditInput
+    edit: SafetyProfileEdit
   ): Promise<Result<User, AppError>> {
-    const errors = validateSafetyProfileEdit(input);
-    const firstError = errors ? Object.values(errors)[0] : null;
-    if (firstError) return err(createAppError('VALIDATION_ERROR', firstError));
-
     const fbUser = getFirebaseAuth().currentUser;
     const cached = await safeStorage.getJson<User>(STORAGE_KEYS.cachedUser);
     if (!fbUser || !cached || cached.id !== userId) {
       return err(createAppError('AUTH_SESSION_EXPIRED', 'Sign in again to edit your profile.'));
     }
+    const invalid = safetyProfileEditError(cached.safetyProfile, edit);
+    if (invalid) return err(createAppError('VALIDATION_ERROR', invalid));
 
     let idToken: string;
     try {
@@ -335,7 +341,7 @@ class FirebaseAuthService implements IAuthRepository {
     const res = await apiRequest<UserResponse>('/v1/me/safety-profile', {
       method: 'PATCH',
       idToken,
-      body: { safetyProfile: applySafetyProfileEdit(cached.safetyProfile, input) },
+      body: { safetyProfile: applySafetyProfileEdit(cached.safetyProfile, edit) },
     });
     if (!res.ok) {
       return res.error.code === 'NETWORK_UNAVAILABLE'
@@ -349,6 +355,89 @@ class FirebaseAuthService implements IAuthRepository {
     }
     await safeStorage.setJson(STORAGE_KEYS.cachedUser, res.value.user);
     return ok(res.value.user);
+  }
+
+  async canChangeEmail(): Promise<boolean> {
+    const providers = getFirebaseAuth().currentUser?.providerData ?? [];
+    return providers.some((p) => p.providerId === EmailAuthProvider.PROVIDER_ID);
+  }
+
+  async requestEmailChange(
+    userId: string,
+    input: EmailChangeInput
+  ): Promise<Result<PendingEmailChange, AppError>> {
+    const fbUser = getFirebaseAuth().currentUser;
+    const cached = await safeStorage.getJson<User>(STORAGE_KEYS.cachedUser);
+    if (!fbUser?.email || !cached || cached.id !== userId) {
+      return err(createAppError('AUTH_SESSION_EXPIRED', 'Sign in again to change your email.'));
+    }
+    const errors = validateEmailChange(input, fbUser.email);
+    const invalid = errors ? Object.values(errors)[0] : null;
+    if (invalid) return err(createAppError('VALIDATION_ERROR', invalid));
+
+    const newEmail = normalizeEmail(input.newEmail);
+    try {
+      await reauthenticateWithCredential(
+        fbUser,
+        EmailAuthProvider.credential(fbUser.email, input.password)
+      );
+      await verifyBeforeUpdateEmail(fbUser, newEmail);
+    } catch (error) {
+      return err(mapEmailChangeError(error));
+    }
+    return ok({ newEmail, simulated: false });
+  }
+
+  async confirmEmailChange(
+    userId: string,
+    input: EmailChangeInput
+  ): Promise<Result<SignInResponse, AppError>> {
+    const auth = getFirebaseAuth();
+    const newEmail = normalizeEmail(input.newEmail);
+    let fbUser = auth.currentUser;
+
+    if (fbUser) {
+      try {
+        await reload(fbUser);
+        if (fbUser.email?.toLowerCase() !== newEmail) {
+          return err(
+            createAppError(
+              'AUTH_EMAIL_NOT_VERIFIED',
+              `Not verified yet. Open the link we sent to ${newEmail} (check spam), then tap again.`
+            )
+          );
+        }
+      } catch (error) {
+        if (!isSignInEnded(error)) return err(mapEmailChangeError(error));
+        fbUser = null;
+      }
+    }
+
+    if (!fbUser) {
+      if (!input.password) {
+        return err(
+          createAppError('AUTH_SESSION_EXPIRED', 'Enter your password to finish.', {
+            field: 'password',
+          })
+        );
+      }
+      try {
+        fbUser = (await signInWithEmailAndPassword(auth, newEmail, input.password)).user;
+      } catch (error) {
+        return err(mapEmailChangeError(error));
+      }
+    }
+
+    // A fresh token carries the new address, which the server then copies to the profile.
+    const profile = await this.fetchProfile(fbUser, true);
+    if (!profile.ok) return profile;
+    if (profile.value.id !== userId) {
+      await this.signOut();
+      return err(
+        createAppError('AUTH_SESSION_EXPIRED', 'That email belongs to another account. Log in again.')
+      );
+    }
+    return ok(await this.signedIn(fbUser, profile.value));
   }
 
   async updateAvatar(userId: string, photo: AvatarPhoto | null): Promise<Result<User, AppError>> {

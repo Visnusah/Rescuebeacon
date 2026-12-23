@@ -41,3 +41,12 @@ example
 # generated native folders
 /ios
 /android
+
+# Credentials: never commit
+.env
+.env.*
+!.env.example
+*.keystore
+google-services*.json
+GoogleService-Info*.plist
+credentials.json

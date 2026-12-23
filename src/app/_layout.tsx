@@ -11,19 +11,21 @@ import { useAuthStore } from '@/state/useAuthStore';
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
 function RootNavigator() {
-  const { resolvedMode } = useAppTheme();
+  const { resolvedMode, isReady } = useAppTheme();
   const hydrate = useAuthStore((s) => s.hydrate);
-  const isHydrated = useAuthStore((s) => s.isHydrated);
 
   useEffect(() => {
     void hydrate();
   }, [hydrate]);
 
   useEffect(() => {
-    if (isHydrated) {
+    if (!isReady) return;
+    // Hand over to our own splash (app/index.tsx) as soon as it has drawn; it does the waiting.
+    const frame = requestAnimationFrame(() => {
       SplashScreen.hideAsync().catch(() => {});
-    }
-  }, [isHydrated]);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [isReady]);
 
   return (
     <>

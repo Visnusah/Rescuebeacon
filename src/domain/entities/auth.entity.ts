@@ -64,7 +64,8 @@ export interface RegistrationDraft {
 export interface AuthStateSnapshot {
   readonly user: User | null;
   readonly session: AuthSession | null;
-  readonly hasCompletedOnboarding: boolean;
+  /** Someone has signed in or finished sign-up on this phone; false means show onboarding. */
+  readonly hasUsedAccount: boolean;
 }
 
 export function createEmptyRegistrationDraft(): RegistrationDraft {

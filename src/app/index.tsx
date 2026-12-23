@@ -8,6 +8,7 @@ import { Screen } from '@/components/layout/Screen';
 import { APP_CONFIG } from '@/core/config/env';
 import { SafeWidget } from '@/core/errors/SafeWidget';
 import { useAppTheme } from '@/core/theme/ThemeContext';
+import { resolveStartRoute } from '@/domain/auth/startRoute';
 import { useAuthStore } from '@/state/useAuthStore';
 
 export default function SplashRoute() {
@@ -16,24 +17,21 @@ export default function SplashRoute() {
   const isHydrated = useAuthStore((s) => s.isHydrated);
   const user = useAuthStore((s) => s.user);
   const session = useAuthStore((s) => s.session);
-  const hasCompletedOnboarding = useAuthStore((s) => s.hasCompletedOnboarding);
+  const hasUsedAccount = useAuthStore((s) => s.hasUsedAccount);
   const hasNavigatedRef = useRef(false);
 
   const navigateNext = () => {
     if (hasNavigatedRef.current || !isHydrated) return;
     hasNavigatedRef.current = true;
 
-    if (user && session) {
-      router.replace('/(app)/(tabs)');
-      return;
-    }
-
-    if (hasCompletedOnboarding) {
-      router.replace('/(auth)/login');
-      return;
-    }
-
-    router.replace('/(auth)/onboarding');
+    const next = resolveStartRoute({ signedIn: Boolean(user && session), hasUsedAccount });
+    router.replace(
+      next === 'home'
+        ? '/(app)/(tabs)'
+        : next === 'login'
+          ? '/(auth)/login'
+          : '/(auth)/onboarding'
+    );
   };
 
   useEffect(() => {
@@ -41,7 +39,7 @@ export default function SplashRoute() {
     const timer = setTimeout(navigateNext, APP_CONFIG.splash.minDisplayMs);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isHydrated, user, session, hasCompletedOnboarding]);
+  }, [isHydrated, user, session, hasUsedAccount]);
 
   return (
     <Screen>

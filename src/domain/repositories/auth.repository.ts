@@ -10,7 +10,7 @@ import type {
   RegistrationDraft,
   User,
 } from '@/domain/entities';
-import type { SafetyProfileEditInput } from '@/domain/validators/profile.validators';
+import type { EmailChangeInput, SafetyProfileEdit } from '@/domain/validators/profile.validators';
 
 export interface SignInResponse {
   readonly user: User;
@@ -23,6 +23,13 @@ export type GoogleSignInOutcome =
   | { readonly status: 'needs_profile'; readonly fullName: string; readonly email: string }
   | { readonly status: 'cancelled' };
 
+/** A verification link is on its way to `newEmail`; the account keeps its old address until then. */
+export interface PendingEmailChange {
+  readonly newEmail: string;
+  /** Demo mode: nothing was really sent. */
+  readonly simulated: boolean;
+}
+
 /**
  * Abstract authentication repository contract.
  * Implemented today by DemoAuthService; tomorrow by FirebaseAuthService + Express API
@@ -30,8 +37,8 @@ export type GoogleSignInOutcome =
  */
 export interface IAuthRepository {
   hydrateSession(): Promise<Result<AuthStateSnapshot, AppError>>;
-  markOnboardingComplete(): Promise<Result<void, AppError>>;
-  resetOnboardingForDemo(): Promise<Result<void, AppError>>;
+  /** Demo tool: makes this phone look new, so onboarding shows again. */
+  forgetAccountUsed(): Promise<Result<void, AppError>>;
 
   signIn(input: LoginInput): Promise<Result<SignInResponse, AppError>>;
   signInWithBiometrics(): Promise<Result<SignInResponse, AppError>>;
@@ -39,11 +46,24 @@ export interface IAuthRepository {
   signInWithGoogle(): Promise<Result<GoogleSignInOutcome, AppError>>;
   signOut(): Promise<Result<void, AppError>>;
 
-  /** Phase 6: Profile → Safety profile → Edit. Returns the updated user. */
-  updateSafetyProfile(
+  /** Profile → Your details / Emergency contact → Edit. Returns the updated user. */
+  updateSafetyProfile(userId: string, edit: SafetyProfileEdit): Promise<Result<User, AppError>>;
+
+  /** False for Google-only accounts: they have no password and their address comes from Google. */
+  canChangeEmail(userId: string): Promise<boolean>;
+  /** Checks the password, then emails a verification link to the new address. */
+  requestEmailChange(
     userId: string,
-    input: SafetyProfileEditInput
-  ): Promise<Result<User, AppError>>;
+    input: EmailChangeInput
+  ): Promise<Result<PendingEmailChange, AppError>>;
+  /**
+   * Call once the link was opened. Opening it can end the current sign-in, so this logs back in
+   * with the new address, which needs the password.
+   */
+  confirmEmailChange(
+    userId: string,
+    input: EmailChangeInput
+  ): Promise<Result<SignInResponse, AppError>>;
 
   /** Profile → photo. `null` removes it. Returns the updated user. */
   updateAvatar(userId: string, photo: AvatarPhoto | null): Promise<Result<User, AppError>>;

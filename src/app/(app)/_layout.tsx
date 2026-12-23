@@ -7,6 +7,7 @@ export default function AppGroupLayout() {
   const isHydrated = useAuthStore((s) => s.isHydrated);
   const user = useAuthStore((s) => s.user);
   const session = useAuthStore((s) => s.session);
+  const hasUsedAccount = useAuthStore((s) => s.hasUsedAccount);
   const userId = user?.id ?? null;
   const hydrateTreks = useTrekStore((s) => s.hydrate);
   const resetTreks = useTrekStore((s) => s.reset);
@@ -20,7 +21,7 @@ export default function AppGroupLayout() {
   }, [userId, hydratedForUserId, hydrateTreks, resetTreks]);
 
   if (isHydrated && (!user || !session)) {
-    return <Redirect href="/(auth)/login" />;
+    return <Redirect href={hasUsedAccount ? '/(auth)/login' : '/(auth)/onboarding'} />;
   }
 
   return (

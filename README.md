@@ -17,7 +17,7 @@ RescueBeacon is a trekking safety app for Nepal. Hikers scan a QR sign at each c
 - **Works offline:** check-ins and SOS alerts wait on the phone and send when signal returns.
 - **Live status:** one colour shows how the trek is going, worked out on the phone.
 - **SOS:** hold for three seconds to send the last checkpoint, headcount and battery level.
-- **Safety profile:** emergency contact, blood type and medical notes, with a choice of what is shared.
+- **Safety profile:** contact number, blood group, medical notes and a separate emergency contact, with a choice of what is shared.
 - **Made for the trail:** dark and light themes, large touch targets, a glove mode and reduced motion.
 
 ## How status works
