@@ -7,75 +7,33 @@ import type {
   Route,
 } from '../entities/trek.entity';
 import type { DraftPlannedStop, TrekDraft } from '../entities/trekPlan.entity';
+import { forecastLeg, toLeg, windingFactor } from '../forecast/legForecast';
 import { MINUTES_PER_DAY } from '../formatters/trekTime.formatters';
 import { getPlannableCheckpoints } from '../validators/trek.validators';
 
-/**
- * Pure builders for Phase 2. Suggested ETAs use Naismith's rule (+ Langmuir descent
- * correction) on haversine distance × a trail-winding factor. This is the offline
- * baseline the Phase 3+ ML transit model will replace — same inputs, same output shape.
- */
+/** Pure builders for Phase 2. Suggested ETAs come from the walking-time forecast. */
 
 export const PLAN_DEFAULTS = {
   /** Day 1 departure from the trailhead: 08:00 */
   departureMinutesOfDay: 8 * 60,
   /** Departure after an overnight stop: 07:30 */
   morningDepartureMinutesOfDay: 7 * 60 + 30,
-  /** Straight-line → trail distance multiplier for Himalayan valley trails */
-  trailWindingFactor: 1.35,
-  /** Naismith: 12 min per km on the flat */
-  minutesPerKm: 12,
-  /** Naismith: +10 min per 100 m ascent */
-  minutesPer100mAscent: 10,
-  /** Langmuir-style: +3 min per 100 m descent */
-  minutesPer100mDescent: 3,
   roundToMinutes: 15,
 } as const;
-
-/** "ETAs follow the slowest member" — multiplier applied to every segment. */
-export const FITNESS_PACE_FACTOR: Record<DeclaredFitness, number> = {
-  casual: 1.3,
-  steady: 1,
-  fast: 0.8,
-};
-
-const EARTH_RADIUS_KM = 6371;
-
-export function haversineKm(
-  a: Pick<Checkpoint, 'lat' | 'lng'>,
-  b: Pick<Checkpoint, 'lat' | 'lng'>
-): number {
-  const toRad = (deg: number) => (deg * Math.PI) / 180;
-  const dLat = toRad(b.lat - a.lat);
-  const dLng = toRad(b.lng - a.lng);
-  const h =
-    Math.sin(dLat / 2) ** 2 +
-    Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * Math.sin(dLng / 2) ** 2;
-  return 2 * EARTH_RADIUS_KM * Math.asin(Math.min(1, Math.sqrt(h)));
-}
 
 function roundTo(value: number, step: number): number {
   return Math.round(value / step) * step;
 }
 
-/** Estimated walking minutes between two checkpoints (≥ one rounding step). */
-export function estimateSegmentMinutes(
-  from: Pick<Checkpoint, 'lat' | 'lng' | 'elevationM'>,
-  to: Pick<Checkpoint, 'lat' | 'lng' | 'elevationM'>,
-  fitness: DeclaredFitness
-): number {
-  const trailKm = haversineKm(from, to) * PLAN_DEFAULTS.trailWindingFactor;
-  const climb = to.elevationM - from.elevationM;
-  const ascent = Math.max(0, climb);
-  const descent = Math.max(0, -climb);
-
-  const base =
-    trailKm * PLAN_DEFAULTS.minutesPerKm +
-    (ascent / 100) * PLAN_DEFAULTS.minutesPer100mAscent +
-    (descent / 100) * PLAN_DEFAULTS.minutesPer100mDescent;
-
-  const paced = base * FITNESS_PACE_FACTOR[fitness];
-  return Math.max(PLAN_DEFAULTS.roundToMinutes, roundTo(paced, PLAN_DEFAULTS.roundToMinutes));
+/**
+ * When a group leaves a stop it reached at `arrival`: at once, or at the next 07:30 after a night.
+ * The same rule as `legDepartureMs`, in plan minutes.
+ */
+function departureAfter(arrival: number, overnight: boolean): number {
+  if (!overnight) return arrival;
+  const midnight = Math.floor(arrival / MINUTES_PER_DAY) * MINUTES_PER_DAY;
+  const morning = midnight + PLAN_DEFAULTS.morningDepartureMinutesOfDay;
+  return morning > arrival ? morning : morning + MINUTES_PER_DAY;
 }
 
 /**
@@ -86,34 +44,73 @@ export function estimateSegmentMinutes(
 export function buildSuggestedPlan(
   route: Route,
   fitness: DeclaredFitness,
-  overnightOverrides?: Readonly<Record<string, boolean>>
+  overnightOverrides?: Readonly<Record<string, boolean>>,
+  groupSize = 1
 ): DraftPlannedStop[] {
   const ordered = [...route.checkpoints].sort((a, b) => a.order - b.order);
   const trailhead = ordered[0];
   const plannable = getPlannableCheckpoints(route);
   if (!trailhead || plannable.length === 0) return [];
 
+  const step = PLAN_DEFAULTS.roundToMinutes;
+  const winding = windingFactor(route.totalDistanceKm, ordered);
   const stops: DraftPlannedStop[] = [];
   let cursor: number = PLAN_DEFAULTS.departureMinutesOfDay;
   let previous: Checkpoint = trailhead;
 
   plannable.forEach((cp, index) => {
     const isFinal = index === plannable.length - 1;
-    const arrival = cursor + estimateSegmentMinutes(previous, cp, fitness);
+    const { expected } = forecastLeg({ leg: toLeg(previous, cp, winding), fitness, groupSize });
+    const arrival = cursor + Math.max(step, roundTo(expected, step));
     const overnight = isFinal ? false : (overnightOverrides?.[cp.id] ?? cp.isOvernightStop);
 
     stops.push({ checkpointId: cp.id, etaOffsetMinutes: arrival, isOvernightStop: overnight });
-
-    if (overnight) {
-      const nextDay = Math.floor(arrival / MINUTES_PER_DAY) + 1;
-      cursor = nextDay * MINUTES_PER_DAY + PLAN_DEFAULTS.morningDepartureMinutesOfDay;
-    } else {
-      cursor = arrival;
-    }
+    cursor = departureAfter(arrival, overnight);
     previous = cp;
   });
 
   return stops;
+}
+
+export interface ArrivalRange {
+  /** Same clock as `etaOffsetMinutes`. One group in ten arrives before `from`, one after `to`. */
+  readonly from: number;
+  readonly to: number;
+  /** The planned ETA is earlier than nine groups in ten manage. */
+  readonly tooFast: boolean;
+  /** The planned ETA falls between 18:00 and 05:00. */
+  readonly afterDark: boolean;
+}
+
+/** The arrival times to expect at each planned stop, given when the plan leaves the one before. */
+export function arrivalRanges(
+  route: Route,
+  stops: readonly DraftPlannedStop[],
+  fitness: DeclaredFitness,
+  groupSize = 1
+): Record<string, ArrivalRange> {
+  const ordered = [...route.checkpoints].sort((a, b) => a.order - b.order);
+  const winding = windingFactor(route.totalDistanceKm, ordered);
+  const out: Record<string, ArrivalRange> = {};
+  let previous = ordered[0];
+  let departure: number = PLAN_DEFAULTS.departureMinutesOfDay;
+  for (const cp of getPlannableCheckpoints(route)) {
+    const stop = stops.find((s) => s.checkpointId === cp.id);
+    if (!stop || !previous) continue;
+    const f = forecastLeg({ leg: toLeg(previous, cp, winding), fitness, groupSize });
+    // A plan slower than the forecast is believed, exactly as during the trek (legWindow).
+    const shift = Math.max(0, stop.etaOffsetMinutes - (departure + f.expected));
+    const timeOfDay = stop.etaOffsetMinutes % MINUTES_PER_DAY;
+    out[cp.id] = {
+      from: Math.round(departure + f.earliest + shift),
+      to: Math.round(departure + f.latest + shift),
+      tooFast: stop.etaOffsetMinutes < departure + f.earliest,
+      afterDark: timeOfDay >= 18 * 60 || timeOfDay < 5 * 60,
+    };
+    departure = departureAfter(stop.etaOffsetMinutes, stop.isOvernightStop);
+    previous = cp;
+  }
+  return out;
 }
 
 /** Adds `deltaMinutes` to one stop's ETA, clamped at 0. Returns a new array. */
@@ -129,6 +126,42 @@ export function shiftPlannedStop(
   );
 }
 
+/**
+ * Every stop keeps the time it had since the departure before it, so times the leader edited by
+ * hand are not lost. A night absorbs a change: the group still leaves at 07:30.
+ */
+function replan(
+  stops: readonly DraftPlannedStop[],
+  departure: number,
+  toggledId: string | null
+): DraftPlannedStop[] {
+  let before: number = PLAN_DEFAULTS.departureMinutesOfDay;
+  let after = departure;
+  return stops.map((s) => {
+    const etaOffsetMinutes = s.etaOffsetMinutes + (after - before);
+    const isOvernightStop = s.checkpointId === toggledId ? !s.isOvernightStop : s.isOvernightStop;
+    before = departureAfter(s.etaOffsetMinutes, s.isOvernightStop);
+    after = departureAfter(etaOffsetMinutes, isOvernightStop);
+    return { ...s, etaOffsetMinutes, isOvernightStop };
+  });
+}
+
+/** Adds or removes a night at one stop and moves the stops after it to match. */
+export function toggleOvernightStop(
+  stops: readonly DraftPlannedStop[],
+  checkpointId: string
+): DraftPlannedStop[] {
+  return replan(stops, PLAN_DEFAULTS.departureMinutesOfDay, checkpointId);
+}
+
+/** The plan when the group sets off `minutes` late: the first day moves, later days do not. */
+export function shiftDeparture(
+  stops: readonly DraftPlannedStop[],
+  minutes: number
+): DraftPlannedStop[] {
+  return replan(stops, PLAN_DEFAULTS.departureMinutesOfDay + minutes, null);
+}
+
 /** Local midnight of the trek's first day. */
 export function startOfLocalDay(date: Date): Date {
   const d = new Date(date.getTime());
@@ -141,8 +174,8 @@ export function etaOffsetToISO(dayOneMidnight: Date, offsetMinutes: number): str
 }
 
 /**
- * Leaving later than the planned day-1 departure (08:00) pushes every ETA back by the
- * same amount, rounded up to 5 min, so a 14:00 start isn't instantly "overdue".
+ * How late the group leaves, compared with the planned day-1 departure (08:00), rounded up to
+ * 5 min, so a 14:00 start isn't instantly "overdue" (see `shiftDeparture`).
  * Leaving early never pulls ETAs forward (0).
  */
 export function computeDepartureShiftMinutes(
@@ -200,9 +233,9 @@ export function buildItineraryV1(params: {
     groupId,
     version: 1,
     supersedesVersion: null,
-    plannedCheckpoints: draft.plannedStops.map((s) => ({
+    plannedCheckpoints: shiftDeparture(draft.plannedStops, departureShiftMinutes).map((s) => ({
       checkpointId: s.checkpointId,
-      etaISO: etaOffsetToISO(dayOne, s.etaOffsetMinutes + departureShiftMinutes),
+      etaISO: etaOffsetToISO(dayOne, s.etaOffsetMinutes),
       isOvernightStop: s.isOvernightStop,
     })),
     declaredFitness: draft.declaredFitness,

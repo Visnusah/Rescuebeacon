@@ -200,7 +200,7 @@ describe('validateSplit', () => {
 });
 
 describe('reviseItineraryEta', () => {
-  it('creates plan v2 shifting the target and later stops only', () => {
+  it('creates plan v2: the target moves, and the day after the night at B keeps its ETA', () => {
     const r = reviseItineraryEta({
       itinerary: ITINERARY,
       checkpointId: 'cp_b',
@@ -215,7 +215,28 @@ describe('reviseItineraryEta', () => {
     expect(r.itinerary.plannedCheckpoints.map((p) => p.etaISO)).toEqual([
       iso(240),
       iso(525),
-      iso(1545),
+      iso(1500),
+    ]);
+  });
+
+  it('moves every later stop on the same day', () => {
+    const r = reviseItineraryEta({
+      itinerary: {
+        ...ITINERARY,
+        plannedCheckpoints: ITINERARY.plannedCheckpoints.map((p) => ({
+          ...p,
+          isOvernightStop: false,
+        })),
+      },
+      checkpointId: 'cp_a',
+      deltaMinutes: 30,
+      nowMs: min(10),
+      revisionId: 'itn_2',
+    });
+    expect(r.ok && r.itinerary.plannedCheckpoints.map((p) => p.etaISO)).toEqual([
+      iso(270),
+      iso(510),
+      iso(1530),
     ]);
   });
 
@@ -250,6 +271,15 @@ describe('turn back', () => {
     const status = computeTrekStatus(returning, min(250));
     expect(status.level).toBe('green');
     expect(status.segment.toLabel).toBe('Base');
+    expect(status.window!.expectedMs).toBeGreaterThanOrEqual(eta - 1);
+  });
+
+  it('puts a night into a walk back of more than a day', () => {
+    const slow = makeTrek();
+    const far = estimateReturnEtaMs(slow, 'cp_c', min(240));
+    const near = estimateReturnEtaMs(slow, 'cp_a', min(240));
+    expect(near).toBeLessThan(min(240 + 8 * 60));
+    expect(far).toBeGreaterThan(min(1440));
   });
 });
 

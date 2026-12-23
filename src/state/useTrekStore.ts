@@ -1,7 +1,11 @@
 import { create } from 'zustand';
 import { createAppError, type AppError } from '@/core/errors/AppError';
 import type { Result } from '@/core/result/Result';
-import { buildSuggestedPlan, shiftPlannedStop } from '@/domain/builders/trekPlan.builder';
+import {
+  buildSuggestedPlan,
+  shiftPlannedStop,
+  toggleOvernightStop,
+} from '@/domain/builders/trekPlan.builder';
 import {
   createEmptyTrekDraft,
   type ActiveTrek,
@@ -260,9 +264,7 @@ export const useTrekStore = create<TrekStoreState>((set, get) => ({
     set((state) => ({
       draft: {
         ...state.draft,
-        plannedStops: state.draft.plannedStops.map((s) =>
-          s.checkpointId === checkpointId ? { ...s, isOvernightStop: !s.isOvernightStop } : s
-        ),
+        plannedStops: toggleOvernightStop(state.draft.plannedStops, checkpointId),
       },
     })),
 
@@ -282,7 +284,12 @@ export const useTrekStore = create<TrekStoreState>((set, get) => ({
     set({
       draft: {
         ...state.draft,
-        plannedStops: buildSuggestedPlan(route, state.draft.declaredFitness, overrides),
+        plannedStops: buildSuggestedPlan(
+          route,
+          state.draft.declaredFitness,
+          overrides,
+          Math.max(1, state.draft.members.length)
+        ),
       },
     });
   },

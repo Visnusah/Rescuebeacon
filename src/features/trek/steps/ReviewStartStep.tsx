@@ -98,7 +98,11 @@ export function ReviewStartStep({ onBack, onStarting, onStarted }: ReviewStartSt
       {departureShift > 0 ? (
         <DemoNoticeBanner
           title="Starting after 08:00"
-          subtitle={`Every ETA moves back ${formatDurationShort(departureShift)} so your plan matches your real departure.`}
+          subtitle={`${
+            draft.plannedStops.some((s) => s.isOvernightStop)
+              ? 'ETAs up to your first night move'
+              : 'Every ETA moves'
+          } back ${formatDurationShort(departureShift)} to match your real departure.`}
         />
       ) : null}
 

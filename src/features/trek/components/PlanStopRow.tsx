@@ -4,18 +4,20 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { safeHaptics } from '@/core/platform/haptics';
 import { useAppTheme } from '@/core/theme/ThemeContext';
 import { Fonts, Radii } from '@/core/theme/tokens';
+import type { ArrivalRange } from '@/domain/builders/trekPlan.builder';
 import type { Checkpoint, DraftPlannedStop } from '@/domain/entities';
 import {
   checkpointLetter,
   describePlannedStop,
   formatElevation,
-  formatEtaOffset12h,
+  formatEtaOffset24h,
 } from '@/domain/formatters/trekTime.formatters';
 
 interface PlanStopRowProps {
   index: number;
   checkpoint: Checkpoint;
   stop: DraftPlannedStop;
+  range: ArrivalRange | null;
   isFinal: boolean;
   isEditing: boolean;
   error: string | null;
@@ -41,6 +43,7 @@ export function PlanStopRow({
   index,
   checkpoint,
   stop,
+  range,
   isFinal,
   isEditing,
   error,
@@ -51,7 +54,7 @@ export function PlanStopRow({
 }: PlanStopRowProps) {
   const { palette } = useAppTheme();
   const title = `CP ${checkpointLetter(index)} · ${checkpoint.name} (${formatElevation(checkpoint.elevationM)})`;
-  const eta = formatEtaOffset12h(stop.etaOffsetMinutes);
+  const eta = formatEtaOffset24h(stop.etaOffsetMinutes);
   const pillBorder = error ? palette.danger : isEditing ? palette.accentBorder : palette.borderSubtle;
 
   return (
@@ -66,38 +69,6 @@ export function PlanStopRow({
               isFinal,
             })}
           </Text>
-          {!isFinal ? (
-            <Pressable
-              onPress={() => {
-                void safeHaptics.tap();
-                onToggleOvernight();
-              }}
-              accessibilityRole="checkbox"
-              accessibilityState={{ checked: stop.isOvernightStop }}
-              accessibilityLabel={`Overnight stop at ${checkpoint.name}`}
-              hitSlop={8}
-              style={styles.checkRow}
-            >
-              <View
-                style={[
-                  styles.checkbox,
-                  stop.isOvernightStop
-                    ? { backgroundColor: palette.accent, borderColor: palette.accent }
-                    : { borderColor: palette.borderStrong },
-                ]}
-              >
-                {stop.isOvernightStop ? <Check size={15} color={palette.accentText} strokeWidth={3} /> : null}
-              </View>
-              <Text
-                style={[
-                  styles.checkLabel,
-                  { color: stop.isOvernightStop ? palette.accent : palette.textSecondary },
-                ]}
-              >
-                Overnight stop
-              </Text>
-            </Pressable>
-          ) : null}
         </View>
 
         <Pressable
@@ -116,6 +87,53 @@ export function PlanStopRow({
           <Text style={[styles.etaText, { color: palette.textPrimary }]}>{eta}</Text>
         </Pressable>
       </View>
+
+      {range ? (
+        <Text style={[styles.range, { color: palette.textMuted }]}>
+          Most groups arrive {formatEtaOffset24h(range.from)} to {formatEtaOffset24h(range.to)}
+        </Text>
+      ) : null}
+      {range && (range.tooFast || range.afterDark) ? (
+        <Text style={[styles.range, { color: palette.textPrimary }]}>
+          {range.tooFast
+            ? 'Earlier than nearly every group manages.'
+            : index > 0
+              ? 'After dark. Consider a night at the stop before.'
+              : 'After dark. Consider an earlier start.'}
+        </Text>
+      ) : null}
+      {!isFinal ? (
+        <Pressable
+          onPress={() => {
+            void safeHaptics.tap();
+            onToggleOvernight();
+          }}
+          accessibilityRole="checkbox"
+          accessibilityState={{ checked: stop.isOvernightStop }}
+          accessibilityLabel={`Overnight stop at ${checkpoint.name}`}
+          hitSlop={8}
+          style={styles.checkRow}
+        >
+          <View
+            style={[
+              styles.checkbox,
+              stop.isOvernightStop
+                ? { backgroundColor: palette.accent, borderColor: palette.accent }
+                : { borderColor: palette.borderStrong },
+            ]}
+          >
+            {stop.isOvernightStop ? <Check size={15} color={palette.accentText} strokeWidth={3} /> : null}
+          </View>
+          <Text
+            style={[
+              styles.checkLabel,
+              { color: stop.isOvernightStop ? palette.accent : palette.textSecondary },
+            ]}
+          >
+            Overnight stop
+          </Text>
+        </Pressable>
+      ) : null}
 
       {isEditing ? (
         <View style={styles.shiftRow}>
@@ -166,6 +184,11 @@ const styles = StyleSheet.create({
   },
   sub: {
     fontSize: 14.5,
+  },
+  range: {
+    fontSize: 13.5,
+    lineHeight: 18,
+    marginTop: 4,
   },
   checkRow: {
     flexDirection: 'row',

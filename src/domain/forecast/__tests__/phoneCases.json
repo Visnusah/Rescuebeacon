@@ -1,0 +1,500 @@
+[
+ {
+  "legs": [
+   {
+    "km": 5.95,
+    "fromM": 3156,
+    "toM": 3554
+   },
+   {
+    "km": 2.18,
+    "fromM": 1078,
+    "toM": 2003
+   },
+   {
+    "km": 14.92,
+    "fromM": 861,
+    "toM": 968
+   }
+  ],
+  "fitness": "steady",
+  "groupSize": 10,
+  "earlierMinutes": [
+   299.2,
+   471.4
+  ],
+  "p50": 491.188
+ },
+ {
+  "legs": [
+   {
+    "km": 14.96,
+    "fromM": 3282,
+    "toM": 3841
+   },
+   {
+    "km": 15.65,
+    "fromM": 810,
+    "toM": 1603
+   },
+   {
+    "km": 2.05,
+    "fromM": 3630,
+    "toM": 3081
+   }
+  ],
+  "fitness": "casual",
+  "groupSize": 9,
+  "earlierMinutes": [
+   298.2,
+   191.9
+  ],
+  "p50": 68.71
+ },
+ {
+  "legs": [
+   {
+    "km": 1.97,
+    "fromM": 2363,
+    "toM": 2804
+   },
+   {
+    "km": 3.55,
+    "fromM": 830,
+    "toM": 981
+   }
+  ],
+  "fitness": "steady",
+  "groupSize": 3,
+  "earlierMinutes": [
+   228.8
+  ],
+  "p50": 108.624
+ },
+ {
+  "legs": [
+   {
+    "km": 17.95,
+    "fromM": 3778,
+    "toM": 4778
+   },
+   {
+    "km": 12.81,
+    "fromM": 4429,
+    "toM": 4829
+   }
+  ],
+  "fitness": "fast",
+  "groupSize": 7,
+  "earlierMinutes": [
+   231.1
+  ],
+  "p50": 362.849
+ },
+ {
+  "legs": [
+   {
+    "km": 13.4,
+    "fromM": 1299,
+    "toM": 1836
+   },
+   {
+    "km": 10.17,
+    "fromM": 2189,
+    "toM": 3067
+   },
+   {
+    "km": 9.52,
+    "fromM": 1947,
+    "toM": 1192
+   }
+  ],
+  "fitness": "fast",
+  "groupSize": 6,
+  "earlierMinutes": [
+   311.5,
+   201.6
+  ],
+  "p50": 198.608
+ },
+ {
+  "legs": [
+   {
+    "km": 11.31,
+    "fromM": 2666,
+    "toM": 2422
+   },
+   {
+    "km": 7.96,
+    "fromM": 2050,
+    "toM": 2930
+   }
+  ],
+  "fitness": "casual",
+  "groupSize": 3,
+  "earlierMinutes": [
+   334.2
+  ],
+  "p50": 267.564
+ },
+ {
+  "legs": [
+   {
+    "km": 15.24,
+    "fromM": 1110,
+    "toM": 1011
+   }
+  ],
+  "fitness": "fast",
+  "groupSize": 4,
+  "earlierMinutes": [],
+  "p50": 343.205
+ },
+ {
+  "legs": [
+   {
+    "km": 15.96,
+    "fromM": 1093,
+    "toM": 310
+   }
+  ],
+  "fitness": "fast",
+  "groupSize": 4,
+  "earlierMinutes": [],
+  "p50": 344.079
+ },
+ {
+  "legs": [
+   {
+    "km": 8.93,
+    "fromM": 1356,
+    "toM": 917
+   },
+   {
+    "km": 14.64,
+    "fromM": 3409,
+    "toM": 4043
+   }
+  ],
+  "fitness": "casual",
+  "groupSize": 6,
+  "earlierMinutes": [
+   147.3
+  ],
+  "p50": 501.471
+ },
+ {
+  "legs": [
+   {
+    "km": 3.0,
+    "fromM": 3105,
+    "toM": 4009
+   },
+   {
+    "km": 6.43,
+    "fromM": 2947,
+    "toM": 3390
+   }
+  ],
+  "fitness": "fast",
+  "groupSize": 2,
+  "earlierMinutes": [
+   474.5
+  ],
+  "p50": 222.181
+ },
+ {
+  "legs": [
+   {
+    "km": 3.24,
+    "fromM": 2150,
+    "toM": 2270
+   }
+  ],
+  "fitness": "steady",
+  "groupSize": 8,
+  "earlierMinutes": [],
+  "p50": 93.973
+ },
+ {
+  "legs": [
+   {
+    "km": 8.77,
+    "fromM": 2554,
+    "toM": 2894
+   },
+   {
+    "km": 9.75,
+    "fromM": 4331,
+    "toM": 4130
+   },
+   {
+    "km": 8.52,
+    "fromM": 4297,
+    "toM": 5387
+   }
+  ],
+  "fitness": "steady",
+  "groupSize": 10,
+  "earlierMinutes": [
+   262.4,
+   393.4
+  ],
+  "p50": 400.941
+ },
+ {
+  "legs": [
+   {
+    "km": 10.23,
+    "fromM": 2640,
+    "toM": 2569
+   },
+   {
+    "km": 14.47,
+    "fromM": 1087,
+    "toM": 750
+   }
+  ],
+  "fitness": "fast",
+  "groupSize": 8,
+  "earlierMinutes": [
+   470.1
+  ],
+  "p50": 369.739
+ },
+ {
+  "legs": [
+   {
+    "km": 3.4,
+    "fromM": 1289,
+    "toM": 418
+   },
+   {
+    "km": 16.8,
+    "fromM": 3497,
+    "toM": 2835
+   },
+   {
+    "km": 17.47,
+    "fromM": 4023,
+    "toM": 4850
+   }
+  ],
+  "fitness": "casual",
+  "groupSize": 10,
+  "earlierMinutes": [
+   481.2,
+   125.5
+  ],
+  "p50": 735.204
+ },
+ {
+  "legs": [
+   {
+    "km": 16.18,
+    "fromM": 4398,
+    "toM": 4457
+   },
+   {
+    "km": 15.07,
+    "fromM": 1649,
+    "toM": 1402
+   }
+  ],
+  "fitness": "casual",
+  "groupSize": 9,
+  "earlierMinutes": [
+   466.4
+  ],
+  "p50": 398.171
+ },
+ {
+  "legs": [
+   {
+    "km": 5.89,
+    "fromM": 2377,
+    "toM": 1558
+   },
+   {
+    "km": 8.81,
+    "fromM": 2794,
+    "toM": 3522
+   },
+   {
+    "km": 16.86,
+    "fromM": 3360,
+    "toM": 3924
+   }
+  ],
+  "fitness": "casual",
+  "groupSize": 7,
+  "earlierMinutes": [
+   72.5,
+   376.5
+  ],
+  "p50": 565.263
+ },
+ {
+  "legs": [
+   {
+    "km": 14.01,
+    "fromM": 859,
+    "toM": 300
+   }
+  ],
+  "fitness": "steady",
+  "groupSize": 9,
+  "earlierMinutes": [],
+  "p50": 356.731
+ },
+ {
+  "legs": [
+   {
+    "km": 2.59,
+    "fromM": 2631,
+    "toM": 2591
+   },
+   {
+    "km": 2.6,
+    "fromM": 3912,
+    "toM": 4758
+   },
+   {
+    "km": 7.18,
+    "fromM": 1636,
+    "toM": 2668
+   }
+  ],
+  "fitness": "casual",
+  "groupSize": 6,
+  "earlierMinutes": [
+   173.9,
+   166.3
+  ],
+  "p50": 290.26
+ },
+ {
+  "legs": [
+   {
+    "km": 5.23,
+    "fromM": 4086,
+    "toM": 3436
+   }
+  ],
+  "fitness": "casual",
+  "groupSize": 8,
+  "earlierMinutes": [],
+  "p50": 182.408
+ },
+ {
+  "legs": [
+   {
+    "km": 11.17,
+    "fromM": 3976,
+    "toM": 4184
+   }
+  ],
+  "fitness": "fast",
+  "groupSize": 9,
+  "earlierMinutes": [],
+  "p50": 363.155
+ },
+ {
+  "legs": [
+   {
+    "km": 6.26,
+    "fromM": 2873,
+    "toM": 2877
+   }
+  ],
+  "fitness": "steady",
+  "groupSize": 5,
+  "earlierMinutes": [],
+  "p50": 185.552
+ },
+ {
+  "legs": [
+   {
+    "km": 11.84,
+    "fromM": 3428,
+    "toM": 3715
+   },
+   {
+    "km": 7.6,
+    "fromM": 4348,
+    "toM": 3499
+   },
+   {
+    "km": 10.62,
+    "fromM": 1656,
+    "toM": 2452
+   }
+  ],
+  "fitness": "fast",
+  "groupSize": 2,
+  "earlierMinutes": [
+   238.9,
+   460.4
+  ],
+  "p50": 283.693
+ },
+ {
+  "legs": [
+   {
+    "km": 15.07,
+    "fromM": 959,
+    "toM": 300
+   },
+   {
+    "km": 8.35,
+    "fromM": 3981,
+    "toM": 3811
+   },
+   {
+    "km": 1.66,
+    "fromM": 3870,
+    "toM": 3189
+   }
+  ],
+  "fitness": "casual",
+  "groupSize": 3,
+  "earlierMinutes": [
+   180.5,
+   369.2
+  ],
+  "p50": 77.76
+ },
+ {
+  "legs": [
+   {
+    "km": 17.07,
+    "fromM": 3706,
+    "toM": 3621
+   },
+   {
+    "km": 15.77,
+    "fromM": 1269,
+    "toM": 487
+   }
+  ],
+  "fitness": "steady",
+  "groupSize": 4,
+  "earlierMinutes": [
+   249.1
+  ],
+  "p50": 321.845
+ },
+ {
+  "legs": [
+   {
+    "km": 17.61,
+    "fromM": 2608,
+    "toM": 3093
+   }
+  ],
+  "fitness": "fast",
+  "groupSize": 1,
+  "earlierMinutes": [],
+  "p50": 446.26
+ }
+]

@@ -10,6 +10,7 @@ import { useAppTheme } from '@/core/theme/ThemeContext';
 import { EscalationColors, EscalationInkLight, Fonts, Radii, TouchTargets } from '@/core/theme/tokens';
 import type { ActiveTrek, EscalationLevel } from '@/domain/entities';
 import {
+  formatClock,
   formatCountdownHM,
   formatElevation,
   formatIsoTime24h,
@@ -189,11 +190,9 @@ function heroMessage(status: TrekStatusSnapshot): string | null {
     case 'yellow':
       return status.reason === 'ok_ping_received'
         ? `Status sent. Scan at ${nextLabel} when you arrive.`
-        : 'Running late. Your last log may still be on its way.';
+        : `Running late. With no scan by ${formatClock(status.window!.checkAtMs)}, a coordinator will check on you.`;
     case 'orange':
-      return status.reason === 'low_battery_silence'
-        ? 'Late on low battery. A coordinator will verify your group.'
-        : 'Later than expected. A coordinator will verify your group.';
+      return 'Later than expected. A coordinator will verify your group.';
     default:
       return null;
   }
@@ -233,25 +232,32 @@ export function StatusHeroCard({
       />
     );
     a11y = `SOS saved, ${segment}`;
-  } else if (!next) {
+  } else if (!next || !status.window) {
     caption = <RingCaption top="All checkpoints" big="Done" sub="Head back to base" />;
     a11y = 'All checkpoints checked in';
-  } else if (status.minutesUntilEta !== null) {
-    const countdown = formatCountdownHM(status.minutesUntilEta);
-    const eta = formatIsoTime24h(next.etaISO);
-    caption = <RingCaption top={`Until ${next.label} ETA`} big={countdown} sub={`${eta} planned`} />;
-    a11y = `${countdown} until ${next.label} ETA, planned ${eta}`;
   } else {
-    const overdue = formatOverdueHM(status.overdueMinutes);
-    const eta = formatIsoTime24h(next.etaISO);
-    caption = (
-      <RingCaption
-        top={level === 'green' ? 'Due now' : 'Overdue by'}
-        big={overdue}
-        sub={`${next.label} · ${eta} ETA`}
-      />
-    );
-    a11y = `Overdue by ${status.overdueMinutes} minutes, ${next.label} ETA ${eta}`;
+    const expected = formatClock(status.window.expectedMs);
+    const latest = formatClock(status.window.latestMs);
+    if (status.minutesUntilExpected !== null) {
+      const countdown = formatCountdownHM(status.minutesUntilExpected);
+      caption = (
+        <RingCaption top={`${next.label} in about`} big={countdown} sub={`${expected}, or by ${latest}`} />
+      );
+      a11y = `${next.label} in about ${countdown}, expected ${expected}, late after ${latest}`;
+    } else if (status.minutesUntilLate !== null) {
+      const countdown = formatCountdownHM(status.minutesUntilLate);
+      caption = <RingCaption top={`${next.label} due, late in`} big={countdown} sub={`Late after ${latest}`} />;
+      a11y = `${next.label} is due. Late in ${countdown}, after ${latest}`;
+    } else {
+      caption = (
+        <RingCaption
+          top="Late by"
+          big={formatOverdueHM(status.overdueMinutes)}
+          sub={`${next.label} · due by ${latest}`}
+        />
+      );
+      a11y = `Late by ${status.overdueMinutes} minutes, ${next.label} was due by ${latest}`;
+    }
   }
 
   return (
@@ -319,11 +325,13 @@ export function NextCheckpointCard({
   online: boolean;
 }) {
   const { palette } = useAppTheme();
+  const { window } = status;
   const next = status.progress.next;
-  if (!next) return null;
+  if (!next || !window) return null;
 
   const details = [
-    next.isOvernightStop ? 'Overnight stop' : null,
+    `Usually ${formatClock(window.earliestMs)} to ${formatClock(window.latestMs)}`,
+    next.isOvernightStop ? 'overnight stop' : null,
     status.estimatedKmLeft !== null ? `~${status.estimatedKmLeft.toFixed(1)} km left` : null,
   ]
     .filter(Boolean)
@@ -345,7 +353,7 @@ export function NextCheckpointCard({
         </View>
         {online ? (
           <Text style={[styles.monoEta, { color: palette.accent }]}>
-            {formatIsoTime24h(next.etaISO)}
+            {formatClock(window.expectedMs)}
           </Text>
         ) : (
           <View style={[styles.queuedPill, { borderColor: palette.borderStrong }]}>

@@ -20,6 +20,8 @@ export interface Checkpoint {
   readonly order: number;
   readonly isOvernightStop: boolean;
   readonly wardViewerUserId: string | null;
+  /** Whether logs can leave from here straight away. Null or missing: nobody has checked. */
+  readonly hasInternet?: boolean | null;
 }
 
 export interface Route {

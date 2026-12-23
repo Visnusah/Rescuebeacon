@@ -151,8 +151,9 @@ export function ActiveTripScreen() {
           lowBatterySimulated={demo.batteryPctOverride !== null}
           sosActive={!!trek.sos}
           onAdvance={advanceDemoClock}
-          onJumpPastEta={(minutesLate) => {
-            if (next) setDemoNow(next.etaMs + minutesLate * 60_000);
+          onJumpTo={(rung) => {
+            const { window } = status;
+            if (window) setDemoNow((rung === 'late' ? window.latestMs : window.checkAtMs) + 5 * 60_000);
           }}
           onResetClock={resetDemoClock}
           onOpenScanner={() => router.push('/checkpoint-scan')}

@@ -1,4 +1,13 @@
-import { haversineKm, PLAN_DEFAULTS } from '../builders/trekPlan.builder';
+import {
+  currentLeg,
+  forecastCurrent,
+  legWindow,
+  OK_PING_HOLD_MINUTES,
+  rateLeg,
+  type CurrentLeg,
+  type LegWindow,
+  type Trip,
+} from '../forecast/legForecast';
 import type { Checkpoint, EscalationLevel } from '../entities/trek.entity';
 import type { ActiveTrek } from '../entities/trekPlan.entity';
 import type {
@@ -13,21 +22,17 @@ import { getPlannableCheckpoints } from '../validators/trek.validators';
 /**
  * Phase 3 — the on-device escalation engine (pure, clock injected).
  * The server runs the same ladder; the phone computes it locally so the status
- * screen stays truthful offline.
+ * screen stays truthful offline. The times come from the walking-time forecast:
  *
- *   green  — at or before ETA + grace
- *   yellow — late, but a delayed log can look like a late group, so nobody is alerted yet
- *   orange — well past ETA (or late on low battery): a coordinator verifies the group
+ *   green  — until the time nine groups in ten would have arrived
+ *   yellow — later than that; the log may still be on its way, so nobody is alerted yet
+ *   orange — still nothing when the forecast says silence is worrying: a coordinator checks
  *   red    — SOS raised by the hiker
  */
 export const ESCALATION_RULES = {
-  /** ETA + 10 min still reads "On schedule". */
-  greenGraceMinutes: 10,
-  /** Overdue by this many minutes → Verifying (orange). */
-  orangeAfterOverdueMinutes: 30,
   /** An "I'm OK" ping holds the group at yellow for this long. */
-  okPingHoldMinutes: 30,
-  /** At or below this battery %, a late group escalates straight to orange. */
+  okPingHoldMinutes: OK_PING_HOLD_MINUTES,
+  /** At or below this battery %, the app shows a battery warning. */
   lowBatteryPct: 20,
 } as const;
 
@@ -69,21 +74,20 @@ export interface TrekStatusSnapshot {
   readonly level: EscalationLevel;
   readonly reason: EscalationReason;
   readonly progress: TrekProgress;
-  /** Whole minutes until the next ETA (≥ 0), or null when no next stop / overdue. */
-  readonly minutesUntilEta: number | null;
-  /** Whole minutes past the next ETA (0 when not late). */
+  /** Clock times for the current leg; null after the last checkpoint. */
+  readonly window: LegWindow | null;
+  /** Whole minutes until the expected arrival, or null once that has passed. */
+  readonly minutesUntilExpected: number | null;
+  /** Whole minutes until the group counts as late, or null once it is. */
+  readonly minutesUntilLate: number | null;
+  /** Whole minutes past the latest expected arrival (0 when not late). */
   readonly overdueMinutes: number;
   /** 0..1 — how full the status ring is drawn. */
   readonly ringFraction: number;
   readonly segment: SegmentDescription;
-  /** Rough trail distance left to the next stop (no GPS: time-based estimate). */
+  /** Rough trail distance left to the next stop (no GPS: walking time so far). */
   readonly estimatedKmLeft: number | null;
   readonly latestOkPing: TrekStatusPing | null;
-}
-
-export interface DeviceSignals {
-  /** 0..100, or null when unknown (Simulator / web). */
-  readonly batteryPct: number | null;
 }
 
 function clamp01(value: number): number {
@@ -194,102 +198,91 @@ function latestPing(pings: readonly TrekStatusPing[]): TrekStatusPing | null {
   return latest;
 }
 
-function estimateKmLeft(progress: TrekProgress, elapsedFraction: number): number | null {
-  const next = progress.next;
-  if (!next) return null;
-  const from = progress.lastCompleted?.checkpoint ?? progress.base;
-  if (!from) return null;
-  const segmentKm = haversineKm(from, next.checkpoint) * PLAN_DEFAULTS.trailWindingFactor;
-  return Math.round(segmentKm * (1 - clamp01(elapsedFraction)) * 10) / 10;
+/** The same facts in the shape the forecast works with. */
+export function toTrip(trek: ActiveTrek, progress: TrekProgress = getTrekProgress(trek)): Trip | null {
+  const { base, stops } = progress;
+  if (!base) return null;
+  return {
+    startedMs: toMs(trek.startedAt),
+    route: [...trek.route.checkpoints].sort((a, b) => a.order - b.order),
+    totalDistanceKm: trek.route.totalDistanceKm,
+    base,
+    stops: stops.map((s) => ({
+      lat: s.checkpoint.lat,
+      lng: s.checkpoint.lng,
+      elevationM: s.checkpoint.elevationM,
+      overnight: s.isOvernightStop,
+      checkedInMs: s.checkIn ? toMs(s.checkIn.timestamp) : null,
+      plannedMs: s.etaMs,
+      online: s.checkpoint.hasInternet ?? null,
+    })),
+    fitness: trek.itinerary.declaredFitness,
+    groupSize: trek.group.groupSize,
+    back: trek.returnTrip
+      ? { departedMs: toMs(trek.returnTrip.departedAt), plannedMs: toMs(trek.returnTrip.etaISO) }
+      : null,
+  };
+}
+
+function kmLeft(leg: CurrentLeg, elapsedFraction: number): number {
+  const km = leg.legs.reduce((n, l) => n + l.km, 0);
+  return Math.round(km * (1 - elapsedFraction) * 10) / 10;
 }
 
 /** Core rule set. Pure: pass `nowMs` (the demo clock offset is applied by the caller). */
-export function computeTrekStatus(
-  trek: ActiveTrek,
-  nowMs: number,
-  signals: DeviceSignals = { batteryPct: null }
-): TrekStatusSnapshot {
+export function computeTrekStatus(trek: ActiveTrek, nowMs: number): TrekStatusSnapshot {
   const progress = getTrekProgress(trek);
-  const next = progress.next;
   const okPing = latestPing(trek.statusPings);
-  const segment = describeSegment(
+  const idle = {
     progress,
-    progress.lastCompleted?.checkpoint.id ?? null,
-    next?.checkpoint.id ?? null
-  );
-  const common = { progress, segment, latestOkPing: okPing };
+    latestOkPing: okPing,
+    window: null,
+    minutesUntilExpected: null,
+    minutesUntilLate: null,
+    overdueMinutes: 0,
+    ringFraction: 1,
+    estimatedKmLeft: null,
+  };
 
   if (trek.sos) {
     return {
-      ...common,
+      ...idle,
       segment: describeSegment(progress, trek.sos.fromCheckpointId, trek.sos.toCheckpointId),
       level: 'red',
       reason: 'manual_sos',
-      minutesUntilEta: null,
-      overdueMinutes: 0,
-      ringFraction: 1,
-      estimatedKmLeft: null,
     };
   }
 
-  if (!next) {
-    return {
-      ...common,
-      level: 'green',
-      reason: 'all_checkpoints_done',
-      minutesUntilEta: null,
-      overdueMinutes: 0,
-      ringFraction: 1,
-      estimatedKmLeft: null,
-    };
+  const segment = describeSegment(
+    progress,
+    progress.lastCompleted?.checkpoint.id ?? null,
+    progress.next?.checkpoint.id ?? null
+  );
+  const trip = toTrip(trek, progress);
+  const leg = trip ? currentLeg(trip) : null;
+  if (!trip || !leg) {
+    return { ...idle, segment, level: 'green', reason: 'all_checkpoints_done' };
   }
 
-  const msToEta = next.etaMs - nowMs;
-  const segmentSpan = Math.max(MINUTE_MS, next.etaMs - progress.segmentStartMs);
-  const elapsedFraction = clamp01((nowMs - progress.segmentStartMs) / segmentSpan);
-  const kmLeft = estimateKmLeft(progress, elapsedFraction);
+  const window = legWindow(forecastCurrent(trip, leg), leg.departureMs, leg.plannedMs);
+  const { level, reason, lateMinutes } = rateLeg(window, nowMs, okPing ? toMs(okPing.timestamp) : null);
+  const walked = clamp01((nowMs - window.departureMs) / Math.max(MINUTE_MS, window.expectedMs - window.departureMs));
+  const untilCheck = clamp01((nowMs - window.latestMs) / Math.max(MINUTE_MS, window.checkAtMs - window.latestMs));
+  const until = (ms: number) => (nowMs <= ms ? Math.ceil((ms - nowMs) / MINUTE_MS) : null);
 
-  if (msToEta >= 0) {
-    return {
-      ...common,
-      level: 'green',
-      reason: 'on_schedule',
-      minutesUntilEta: Math.ceil(msToEta / MINUTE_MS),
-      overdueMinutes: 0,
-      ringFraction: elapsedFraction,
-      estimatedKmLeft: kmLeft,
-    };
-  }
-
-  const overdue = Math.floor(-msToEta / MINUTE_MS);
-  const late = { ...common, minutesUntilEta: null, overdueMinutes: overdue, estimatedKmLeft: kmLeft };
-
-  if (overdue <= ESCALATION_RULES.greenGraceMinutes) {
-    return { ...late, level: 'green', reason: 'on_schedule', ringFraction: 1 };
-  }
-
-  const yellowFraction = clamp01(overdue / ESCALATION_RULES.orangeAfterOverdueMinutes);
-
-  const okPingMs = okPing ? toMs(okPing.timestamp) : null;
-  const okPingHolds =
-    okPingMs !== null &&
-    okPingMs >= next.etaMs &&
-    nowMs - okPingMs <= ESCALATION_RULES.okPingHoldMinutes * MINUTE_MS;
-  if (okPingHolds) {
-    return { ...late, level: 'yellow', reason: 'ok_ping_received', ringFraction: yellowFraction };
-  }
-
-  if (overdue >= ESCALATION_RULES.orangeAfterOverdueMinutes) {
-    return { ...late, level: 'orange', reason: 'late_transit', ringFraction: 1 };
-  }
-
-  const lowBattery =
-    signals.batteryPct !== null && signals.batteryPct <= ESCALATION_RULES.lowBatteryPct;
-  if (lowBattery) {
-    return { ...late, level: 'orange', reason: 'low_battery_silence', ringFraction: 1 };
-  }
-
-  return { ...late, level: 'yellow', reason: 'late_transit', ringFraction: yellowFraction };
+  return {
+    progress,
+    segment,
+    latestOkPing: okPing,
+    level,
+    reason,
+    window,
+    minutesUntilExpected: until(window.expectedMs),
+    minutesUntilLate: until(window.latestMs),
+    overdueMinutes: lateMinutes,
+    ringFraction: level === 'green' ? walked : level === 'yellow' ? untilCheck : 1,
+    estimatedKmLeft: kmLeft(leg, walked),
+  };
 }
 
 /** Status Detail screen copy — the same ladder the coordinators follow. */
@@ -297,20 +290,22 @@ export const ESCALATION_LADDER: readonly EscalationLadderStep[] = [
   {
     level: 'green',
     label: 'On schedule',
-    meaning: 'Your group is within the planned ETA window.',
+    meaning: 'Your group is within its expected arrival time.',
     whatToDo: 'Scan at the next checkpoint when everyone arrives.',
   },
   {
     level: 'yellow',
     label: 'Late · In transit',
-    meaning: `You are more than ${ESCALATION_RULES.greenGraceMinutes} min past the next ETA. Nobody is alerted yet: your last log may simply still be on its way.`,
+    meaning:
+      'Nine groups in ten would have arrived by now. Nobody is alerted yet: your last log may simply still be on its way.',
     whatToDo:
       'Keep moving safely and scan when you arrive. If you will be much later, send an “I’m OK” status.',
   },
   {
     level: 'orange',
     label: 'Verifying',
-    meaning: `More than ${ESCALATION_RULES.orangeAfterOverdueMinutes} min late (or late on low battery). A coordinator starts verifying your group.`,
+    meaning:
+      'Late enough that a delayed log is no longer the likely reason. A coordinator starts verifying your group.',
     whatToDo:
       'Tap “I’m OK — send status” if everyone is fine, then scan at the next checkpoint as soon as you can.',
   },

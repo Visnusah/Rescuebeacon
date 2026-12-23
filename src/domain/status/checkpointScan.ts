@@ -1,7 +1,7 @@
-import { estimateSegmentMinutes } from '../builders/trekPlan.builder';
 import type { Checkpoint, GroupMember, Itinerary } from '../entities/trek.entity';
 import type { ActiveTrek } from '../entities/trekPlan.entity';
 import type { CheckInDirection } from '../entities/trekStatus.entity';
+import { forecastLeg, legDepartureMs, TREK_UTC_OFFSET, toLeg, windingFactor } from '../forecast/legForecast';
 import { parseRescueBeaconQr } from '../validators/trek.validators';
 import { getTrekProgress, type TrekStop } from './trekStatus';
 
@@ -199,8 +199,9 @@ export type ItineraryRevision =
   | { readonly ok: false; readonly message: string };
 
 /**
- * "Edit next ETA (creates plan v2)": moves `checkpointId`'s ETA by `deltaMinutes` and
- * shifts every later stop by the same amount, keeping planned segment durations.
+ * "Edit next ETA (creates plan v2)": moves `checkpointId`'s ETA by `deltaMinutes`. Later stops
+ * move with it and keep their planned walking times, up to the next night: the group still leaves
+ * at 07:30 the morning after, so the days beyond keep their ETAs.
  */
 export function reviseItineraryEta(params: {
   itinerary: Itinerary;
@@ -219,6 +220,17 @@ export function reviseItineraryEta(params: {
   const newEtaMs = new Date(target.etaISO).getTime() + deltaMinutes * MINUTE_MS;
   if (newEtaMs <= nowMs) return { ok: false, message: 'The new ETA must be in the future.' };
 
+  let move = deltaMinutes * MINUTE_MS;
+  const plannedCheckpoints = itinerary.plannedCheckpoints.map((p, i) => {
+    if (i < index) return p;
+    const before = new Date(p.etaISO).getTime();
+    const after = before + move;
+    move =
+      legDepartureMs(after, p.isOvernightStop, TREK_UTC_OFFSET) -
+      legDepartureMs(before, p.isOvernightStop, TREK_UTC_OFFSET);
+    return { ...p, etaISO: new Date(after).toISOString() };
+  });
+
   return {
     ok: true,
     deltaMinutes,
@@ -228,23 +240,19 @@ export function reviseItineraryEta(params: {
       version: itinerary.version + 1,
       supersedesVersion: itinerary.version,
       createdAt: new Date(nowMs).toISOString(),
-      plannedCheckpoints: itinerary.plannedCheckpoints.map((p, i) =>
-        i < index
-          ? p
-          : {
-              ...p,
-              etaISO: new Date(new Date(p.etaISO).getTime() + deltaMinutes * MINUTE_MS).toISOString(),
-            }
-      ),
+      plannedCheckpoints,
     },
   };
 }
 
 // ─── Turn back ──────────────────────────────────────────────────────────────
 
+/** A walking day. Past this, the way back continues at 07:30 the next morning. */
+const WALKING_DAY_MINUTES = 8 * 60;
+
 /**
- * ETA back at base when turning back at `fromCheckpointId`: walks the route
- * checkpoints in reverse (descent is faster) at the declared fitness.
+ * ETA back at base when turning back at `fromCheckpointId`: the forecast for every leg in
+ * reverse, with a night in between when it is more than a day's walk.
  */
 export function estimateReturnEtaMs(
   trek: ActiveTrek,
@@ -252,13 +260,23 @@ export function estimateReturnEtaMs(
   departedAtMs: number
 ): number {
   const ordered = [...trek.route.checkpoints].sort((a, b) => a.order - b.order);
-  const fromIndex = ordered.findIndex((c) => c.id === fromCheckpointId);
-  if (fromIndex <= 0) return departedAtMs;
-  let minutes = 0;
-  for (let i = fromIndex; i > 0; i -= 1) {
-    minutes += estimateSegmentMinutes(ordered[i]!, ordered[i - 1]!, trek.itinerary.declaredFitness);
+  const winding = windingFactor(trek.route.totalDistanceKm, ordered);
+  let nowMs = departedAtMs;
+  let walkedToday = 0;
+  for (let i = ordered.findIndex((c) => c.id === fromCheckpointId); i > 0; i -= 1) {
+    const { expected } = forecastLeg({
+      leg: toLeg(ordered[i]!, ordered[i - 1]!, winding),
+      fitness: trek.itinerary.declaredFitness,
+      groupSize: trek.group.groupSize,
+    });
+    if (walkedToday > 0 && walkedToday + expected > WALKING_DAY_MINUTES) {
+      nowMs = legDepartureMs(nowMs, true, TREK_UTC_OFFSET);
+      walkedToday = 0;
+    }
+    nowMs += expected * MINUTE_MS;
+    walkedToday += expected;
   }
-  return departedAtMs + minutes * MINUTE_MS;
+  return nowMs;
 }
 
 // ─── What will be shared ────────────────────────────────────────────────────

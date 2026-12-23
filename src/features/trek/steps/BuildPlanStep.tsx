@@ -10,6 +10,7 @@ import { SafeWidget } from '@/core/errors/SafeWidget';
 import { safeHaptics } from '@/core/platform/haptics';
 import { useAppTheme } from '@/core/theme/ThemeContext';
 import { Radii } from '@/core/theme/tokens';
+import { arrivalRanges } from '@/domain/builders/trekPlan.builder';
 import { DECLARED_FITNESS_OPTIONS } from '@/domain/entities';
 import {
   getPlannableCheckpoints,
@@ -42,6 +43,13 @@ export function BuildPlanStep({ onBack, onNext }: StepProps) {
   const issues = useMemo(
     () => (route ? validatePlannedStops(draft.plannedStops, route) : []),
     [route, draft.plannedStops]
+  );
+  const ranges = useMemo(
+    () =>
+      route
+        ? arrivalRanges(route, draft.plannedStops, draft.declaredFitness, Math.max(1, draft.members.length))
+        : {},
+    [route, draft.plannedStops, draft.declaredFitness, draft.members.length]
   );
   const issueByCheckpoint = new Map(
     issues.filter((i) => i.checkpointId).map((i) => [i.checkpointId as string, i.message])
@@ -94,6 +102,7 @@ export function BuildPlanStep({ onBack, onNext }: StepProps) {
                   index={index}
                   checkpoint={cp}
                   stop={stop}
+                  range={ranges[cp.id] ?? null}
                   isFinal={index === plannable.length - 1}
                   isEditing={editingId === cp.id}
                   error={issueByCheckpoint.get(cp.id) ?? null}
@@ -147,8 +156,8 @@ export function BuildPlanStep({ onBack, onNext }: StepProps) {
                 ))}
               </View>
               <Text style={[styles.hint, { color: palette.textMuted }]}>
-                Changing pace re-suggests every ETA (Naismith’s rule + altitude gain). Overnight
-                stops are kept.
+                ETAs come from recorded hikes, adjusted for climb, altitude and pace. Changing the
+                pace suggests every ETA again and keeps your overnight stops.
               </Text>
               <GlassTextInput
                 label="Buffer notes (shared with the ward office)"

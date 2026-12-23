@@ -285,7 +285,7 @@ export function CheckInSheet(props: CheckInSheetProps) {
           {etaDelta !== 0 ? (
             <Text style={[styles.cardSub, { color: palette.textMuted }]}>
               {etaDelta > 0 ? '+' : '−'}
-              {formatDurationShort(Math.abs(etaDelta))} for {following.label} and every later stop.
+              {formatDurationShort(Math.abs(etaDelta))} for {following.label} and the stops after it, up to your next night.
             </Text>
           ) : null}
         </Accordion>

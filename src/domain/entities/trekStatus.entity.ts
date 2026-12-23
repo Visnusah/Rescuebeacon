@@ -71,7 +71,6 @@ export interface TrekSos {
 export type EscalationReason =
   | 'on_schedule'
   | 'late_transit'
-  | 'low_battery_silence'
   | 'ok_ping_received'
   | 'manual_sos'
   | 'all_checkpoints_done';

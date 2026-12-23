@@ -15,6 +15,7 @@ RescueBeacon is a trekking safety app for Nepal. Hikers scan a QR sign at each c
 - **Plan a trek:** scan the base station's QR code, choose a route, set arrival times and add your group.
 - **Check in by QR:** log each checkpoint with a headcount, then continue, split the group or turn back.
 - **Works offline:** check-ins and SOS alerts wait on the phone and send when signal returns.
+- **Realistic arrival times:** each leg shows when most groups arrive, and the plan warns about legs that are too fast or end after dark.
 - **Live status:** one colour shows how the trek is going, worked out on the phone.
 - **SOS:** hold for three seconds to send the last checkpoint, headcount and battery level.
 - **Safety profile:** contact number, blood group, medical notes and a separate emergency contact, with a choice of what is shared.
@@ -24,12 +25,12 @@ RescueBeacon is a trekking safety app for Nepal. Hikers scan a QR sign at each c
 
 | Status | When |
 |---|---|
-| Green: on schedule | Up to 10 minutes past the planned arrival |
-| Yellow: late, in transit | More than 10 minutes past it |
-| Orange: verifying | More than 30 minutes past it, or late with 20 % battery or less |
+| Green: on schedule | No later than nine groups in ten would be |
+| Yellow: late, in transit | Later than that. The check-in may still be on its way |
+| Orange: verifying | Late enough that a coordinator checks on the group |
 | Red: SOS active | Someone in the group raised an SOS |
 
-Suggested arrival times use Naismith's rule, adjusted for altitude gain and the group's pace.
+The times come from a formula fitted to about 4,000 recorded hikes, mostly in the Alps. It uses distance, climb, altitude, group size and the pace the group has shown so far, and works without signal. It has not been validated on treks in Nepal.
 
 ## Getting started
 

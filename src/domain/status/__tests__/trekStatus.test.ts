@@ -168,61 +168,97 @@ describe('getTrekProgress', () => {
 });
 
 describe('computeTrekStatus — escalation ladder', () => {
-  it('is green with a countdown before the ETA', () => {
-    const s = computeTrekStatus(makeTrek(), min(138));
+  // A plan slower than the forecast is believed, so CP A is expected at the planned 240 min.
+  const window = computeTrekStatus(makeTrek(), min(0)).window!;
+  const minutesOf = (ms: number) => (ms - T0) / 60_000;
+  const late = Math.ceil(minutesOf(window.latestMs));
+  const check = Math.ceil(minutesOf(window.checkAtMs));
+
+  it('puts the times in order: expected, late, check', () => {
+    expect(minutesOf(window.expectedMs)).toBeGreaterThanOrEqual(240 - 1e-6);
+    expect(late).toBeGreaterThan(minutesOf(window.expectedMs));
+    expect(check).toBeGreaterThan(late);
+  });
+
+  it('is green until the latest expected arrival', () => {
+    const s = computeTrekStatus(makeTrek(), min(100));
     expect(s.level).toBe('green');
     expect(s.reason).toBe('on_schedule');
-    expect(s.minutesUntilEta).toBe(102);
-    expect(s.ringFraction).toBeCloseTo(138 / 240, 5);
-    expect(s.estimatedKmLeft).not.toBeNull();
+    expect(s.minutesUntilExpected).toBe(Math.ceil(minutesOf(window.expectedMs) - 100));
+    expect(s.ringFraction).toBeCloseTo(100 / minutesOf(window.expectedMs), 5);
     expect(s.estimatedKmLeft!).toBeGreaterThan(0);
+    const due = computeTrekStatus(makeTrek(), min(late - 1));
+    expect(due.level).toBe('green');
+    expect(due.minutesUntilExpected).toBeNull();
+    expect(due.minutesUntilLate).toBe(1);
   });
 
-  it('stays green inside the grace window', () => {
-    const s = computeTrekStatus(makeTrek(), min(240 + ESCALATION_RULES.greenGraceMinutes));
-    expect(s.level).toBe('green');
-    expect(s.overdueMinutes).toBe(ESCALATION_RULES.greenGraceMinutes);
-  });
-
-  it('turns yellow when late, orange past the threshold', () => {
-    expect(computeTrekStatus(makeTrek(), min(258)).level).toBe('yellow');
-    expect(computeTrekStatus(makeTrek(), min(258)).overdueMinutes).toBe(18);
-    const orange = computeTrekStatus(makeTrek(), min(287));
+  it('turns yellow when late, orange when it is time to check', () => {
+    const yellow = computeTrekStatus(makeTrek(), min(late + 18));
+    expect(yellow.level).toBe('yellow');
+    expect(yellow.overdueMinutes).toBe(18);
+    expect(computeTrekStatus(makeTrek(), min(check - 1)).level).toBe('yellow');
+    const orange = computeTrekStatus(makeTrek(), min(check));
     expect(orange.level).toBe('orange');
     expect(orange.reason).toBe('late_transit');
-    expect(orange.overdueMinutes).toBe(47);
   });
 
-  it('escalates a late group on low battery straight to orange', () => {
-    const s = computeTrekStatus(makeTrek(), min(258), { batteryPct: 18 });
-    expect(s.level).toBe('orange');
-    expect(s.reason).toBe('low_battery_silence');
-    expect(computeTrekStatus(makeTrek(), min(100), { batteryPct: 5 }).level).toBe('green');
+  it('checks sooner where the next checkpoint has internet', () => {
+    const online: Route = {
+      ...ROUTE,
+      checkpoints: ROUTE.checkpoints.map((c) => ({ ...c, hasInternet: true })),
+    };
+    const s = computeTrekStatus(makeTrek({ route: online }), min(0));
+    expect(s.window!.checkAtMs).toBeLessThan(window.checkAtMs);
+    expect(s.window!.latestMs).toBe(window.latestMs);
   });
 
   it('holds at yellow for a while after an "I\'m OK" ping', () => {
     const trek = makeTrek({
-      statusPings: [{ id: 'p1', timestamp: iso(290), deliveryState: 'delivered' }],
+      statusPings: [{ id: 'p1', timestamp: iso(check + 5), deliveryState: 'delivered' }],
     });
-    const held = computeTrekStatus(trek, min(300));
+    const held = computeTrekStatus(trek, min(check + 15));
     expect(held.level).toBe('yellow');
     expect(held.reason).toBe('ok_ping_received');
-    const expired = computeTrekStatus(trek, min(290 + ESCALATION_RULES.okPingHoldMinutes + 1));
+    const expired = computeTrekStatus(trek, min(check + 5 + ESCALATION_RULES.okPingHoldMinutes + 1));
     expect(expired.level).toBe('orange');
   });
 
-  it('ignores an OK ping sent before the ETA was missed', () => {
+  it('ignores an OK ping sent before the group was even due', () => {
     const trek = makeTrek({
-      statusPings: [{ id: 'p0', timestamp: iso(200), deliveryState: 'delivered' }],
+      statusPings: [{ id: 'p0', timestamp: iso(100), deliveryState: 'delivered' }],
     });
-    expect(computeTrekStatus(trek, min(287)).level).toBe('orange');
+    expect(computeTrekStatus(trek, min(check + 1)).level).toBe('orange');
   });
 
-  it('measures the next ETA after a check-in', () => {
-    const s = computeTrekStatus(makeTrek({ checkIns: [checkInAtA] }), min(378));
+  it('starts the next leg at the check-in and learns from the last one', () => {
+    const s = computeTrekStatus(makeTrek({ checkIns: [checkInAtA] }), min(300));
     expect(s.level).toBe('green');
-    expect(s.minutesUntilEta).toBe(102);
+    expect(s.window!.departureMs).toBe(min(230));
     expect(s.segment.toLabel).toBe('CP B');
+    const slow = computeTrekStatus(
+      makeTrek({ checkIns: [{ ...checkInAtA, timestamp: iso(700) }] }),
+      min(701)
+    );
+    const span = (w: typeof window) => w.latestMs - w.departureMs;
+    expect(span(slow.window!)).toBeGreaterThan(span(s.window!));
+  });
+
+  it('starts the clock at 07:30 after a night at a checkpoint', () => {
+    const atB = { ...checkInAtA, id: 'ci_b', checkpointId: 'cp_b', timestamp: iso(480) };
+    const s = computeTrekStatus(makeTrek({ checkIns: [checkInAtA, atB] }), min(500));
+    // 07:30 in Nepal is 01:45 UTC.
+    expect(new Date(s.window!.departureMs).toISOString()).toBe('2026-11-15T01:45:00.000Z');
+    expect(s.level).toBe('green');
+  });
+
+  it('ignores scans no one could have walked between', () => {
+    const quick = { ...checkInAtA, timestamp: iso(1) };
+    const s = computeTrekStatus(makeTrek({ checkIns: [quick] }), min(2));
+    const usual = computeTrekStatus(makeTrek({ checkIns: [checkInAtA] }), min(231));
+    expect(s.window!.latestMs - s.window!.departureMs).toBeGreaterThan(
+      (usual.window!.latestMs - usual.window!.departureMs) * 0.9
+    );
   });
 
   it('is red with the SOS segment whenever an SOS is active', () => {

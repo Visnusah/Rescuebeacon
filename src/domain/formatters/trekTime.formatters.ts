@@ -90,6 +90,11 @@ export function formatIsoTime24h(iso: string): string {
   return formatMinutesOfDay24h(d.getHours() * 60 + d.getMinutes());
 }
 
+/** Epoch ms → device-local "16:00". */
+export function formatClock(ms: number): string {
+  return formatIsoTime24h(new Date(ms).toISOString());
+}
+
 /** Countdown "HH:MM" (hours may exceed 24 on multi-day segments): 102 → "01:42". */
 export function formatCountdownHM(totalMinutes: number): string {
   const safe = Math.max(0, Math.floor(totalMinutes));

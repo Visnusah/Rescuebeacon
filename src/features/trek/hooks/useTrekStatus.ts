@@ -86,11 +86,7 @@ export function useTrekStatus(): LiveTrekStatus | null {
     if (online && queued) void flushOutbox();
   }, [online, queued, flushOutbox]);
 
-  const batteryPct = signals.batteryPct;
-  const status = useMemo(
-    () => (trek ? computeTrekStatus(trek, nowMs, { batteryPct }) : null),
-    [trek, nowMs, batteryPct]
-  );
+  const status = useMemo(() => (trek ? computeTrekStatus(trek, nowMs) : null), [trek, nowMs]);
 
   if (!trek || !status) return null;
   return { trek, status, signals, nowMs, actionContext: { nowMs, online } };

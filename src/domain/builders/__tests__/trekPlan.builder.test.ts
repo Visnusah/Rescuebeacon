@@ -4,13 +4,14 @@ import type { Checkpoint, Route } from '../../entities/trek.entity';
 import { createEmptyTrekDraft, type TrekDraft } from '../../entities/trekPlan.entity';
 import { validatePlannedStops } from '../../validators/trek.validators';
 import {
+  arrivalRanges,
   buildElevationProfile,
   buildGroupFromDraft,
   buildItineraryV1,
   buildSuggestedPlan,
-  estimateSegmentMinutes,
-  haversineKm,
+  shiftDeparture,
   shiftPlannedStop,
+  toggleOvernightStop,
 } from '../trekPlan.builder';
 
 const cp = (
@@ -65,22 +66,33 @@ function draftWithPlan(): TrekDraft {
   };
 }
 
-describe('trekPlan.builder — estimates', () => {
-  it('computes haversine distance in km', () => {
-    const km = haversineKm(START, CP_A);
-    expect(km).toBeGreaterThan(8);
-    expect(km).toBeLessThan(9);
-    expect(haversineKm(START, START)).toBe(0);
+describe('trekPlan.builder — arrival ranges', () => {
+  const plan = buildSuggestedPlan(ROUTE, 'steady', {}, 3);
+
+  it('puts every suggested ETA inside its own range', () => {
+    const ranges = arrivalRanges(ROUTE, plan, 'steady', 3);
+    for (const stop of plan) {
+      const r = ranges[stop.checkpointId]!;
+      expect(stop.etaOffsetMinutes).toBeGreaterThan(r.from);
+      expect(stop.etaOffsetMinutes).toBeLessThan(r.to);
+      expect(r.tooFast).toBe(false);
+    }
   });
 
-  it('scales segment time by declared fitness (slowest member)', () => {
-    const casual = estimateSegmentMinutes(START, CP_A, 'casual');
-    const steady = estimateSegmentMinutes(START, CP_A, 'steady');
-    const fast = estimateSegmentMinutes(START, CP_A, 'fast');
-    expect(casual).toBeGreaterThan(steady);
-    expect(steady).toBeGreaterThan(fast);
-    expect(steady % 15).toBe(0);
-    expect(estimateSegmentMinutes(START, START, 'fast')).toBe(15);
+  it('points out arrivals after dark', () => {
+    const at = (offset: number) =>
+      arrivalRanges(ROUTE, [{ ...plan[0]!, etaOffsetMinutes: offset }], 'steady').cp_a?.afterDark;
+    expect(at(17 * 60)).toBe(false);
+    expect(at(21 * 60)).toBe(true);
+    expect(at(1440 + 60)).toBe(true);
+  });
+
+  it('flags an ETA hardly any group manages, and moves with a slower plan', () => {
+    const rushed = arrivalRanges(ROUTE, shiftPlannedStop(plan, 'cp_a', -180), 'steady', 3);
+    expect(rushed.cp_a?.tooFast).toBe(true);
+    const usual = arrivalRanges(ROUTE, plan, 'steady', 3).cp_a!;
+    const relaxed = arrivalRanges(ROUTE, shiftPlannedStop(plan, 'cp_a', 120), 'steady', 3).cp_a!;
+    expect(relaxed.to - usual.to).toBeGreaterThan(100);
   });
 });
 
@@ -89,6 +101,14 @@ describe('trekPlan.builder — suggested plan', () => {
     const plan = buildSuggestedPlan(ROUTE, 'steady');
     expect(plan.map((s) => s.checkpointId)).toEqual(['cp_a', 'cp_b', 'cp_c']);
     expect(validatePlannedStops(plan, ROUTE)).toEqual([]);
+  });
+
+  it('plans more time for a casual group than a fast one', () => {
+    const first = (fitness: 'casual' | 'steady' | 'fast') =>
+      buildSuggestedPlan(ROUTE, fitness)[0]!.etaOffsetMinutes;
+    expect(first('casual')).toBeGreaterThan(first('steady'));
+    expect(first('steady')).toBeGreaterThan(first('fast'));
+    expect(first('steady') % 15).toBe(0);
   });
 
   it('pushes the leg after an overnight stop to the next morning (07:30 departure)', () => {
@@ -102,7 +122,30 @@ describe('trekPlan.builder — suggested plan', () => {
     const plan = buildSuggestedPlan(ROUTE, 'steady', { cp_b: false, cp_c: true });
     expect(plan[1]?.isOvernightStop).toBe(false);
     expect(plan[2]?.isOvernightStop).toBe(false);
-    expect(plan[2]?.etaOffsetMinutes ?? Infinity).toBeLessThan(1440);
+    const withNight = buildSuggestedPlan(ROUTE, 'steady');
+    expect(plan[2]!.etaOffsetMinutes).toBeLessThan(withNight[2]!.etaOffsetMinutes);
+  });
+
+  it('moves the later stops to the next morning when a night is added, and back when removed', () => {
+    const plan = shiftPlannedStop(buildSuggestedPlan(ROUTE, 'steady', { cp_a: false }), 'cp_b', 45);
+    const withNight = toggleOvernightStop(plan, 'cp_a');
+    expect(withNight[0]).toEqual({ ...plan[0]!, isOvernightStop: true });
+    // The walk to B keeps its length, with the 45 minutes added by hand, but starts at 07:30.
+    const walk = plan[1]!.etaOffsetMinutes - plan[0]!.etaOffsetMinutes;
+    expect(withNight[1]!.etaOffsetMinutes).toBe(24 * 60 + 7 * 60 + 30 + walk);
+    expect(validatePlannedStops(withNight, ROUTE)).toEqual([]);
+    expect(arrivalRanges(ROUTE, withNight, 'steady').cp_b!.tooFast).toBe(false);
+    expect(toggleOvernightStop(withNight, 'cp_a')).toEqual(plan);
+  });
+
+  it('a late start moves the first day only: after a night the group leaves at 07:30 anyway', () => {
+    const plan = buildSuggestedPlan(ROUTE, 'steady', { cp_a: true, cp_b: false });
+    const late = shiftDeparture(plan, 300);
+    expect(late.map((s, i) => s.etaOffsetMinutes - plan[i]!.etaOffsetMinutes)).toEqual([300, 0, 0]);
+
+    const noNights = plan.map((s) => ({ ...s, isOvernightStop: false }));
+    expect(shiftDeparture(noNights, 300).map((s, i) => s.etaOffsetMinutes - plan[i]!.etaOffsetMinutes)).toEqual([300, 300, 300]);
+    expect(shiftDeparture(plan, 0)).toEqual(plan);
   });
 
   it('returns an empty plan for a route with only a trailhead', () => {

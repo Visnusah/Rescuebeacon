@@ -10,20 +10,27 @@ import { SafeWidget } from '@/core/errors/SafeWidget';
 import { useAppTheme } from '@/core/theme/ThemeContext';
 import { EscalationColors, EscalationInkLight, Radii, TouchTargets } from '@/core/theme/tokens';
 import type { EscalationLadderStep, EscalationLevel } from '@/domain/entities';
-import { formatIsoTime24h, formatOverdueHM } from '@/domain/formatters/trekTime.formatters';
-import {
-  ESCALATION_LADDER,
-  ESCALATION_RULES,
-  type TrekStatusSnapshot,
-} from '@/domain/status/trekStatus';
+import { formatClock, formatOverdueHM } from '@/domain/formatters/trekTime.formatters';
+import { ESCALATION_LADDER, type TrekStatusSnapshot } from '@/domain/status/trekStatus';
 import { useTrekStatus } from '../hooks/useTrekStatus';
 
-/** One-line live context for the current rung, e.g. "CP B · 16:00 ETA · overdue +0:18". */
-function liveContext(status: TrekStatusSnapshot): string | null {
-  const next = status.progress.next;
-  if (status.level === 'red' || !next) return null;
-  const eta = `${next.label} · ${formatIsoTime24h(next.etaISO)} ETA`;
-  return status.overdueMinutes > 0 ? `${eta} · overdue ${formatOverdueHM(status.overdueMinutes)}` : eta;
+/** When each rung starts for the leg being walked, e.g. "CP B: from 16:50". */
+function rungContext(level: EscalationLevel, status: TrekStatusSnapshot): string | null {
+  const { window, progress } = status;
+  if (!window || !progress.next) return null;
+  const to = progress.next.label;
+  switch (level) {
+    case 'green':
+      return `${to}: expected ${formatClock(window.expectedMs)}, on time until ${formatClock(window.latestMs)}`;
+    case 'yellow':
+      return `${to}: from ${formatClock(window.latestMs)}${
+        status.overdueMinutes > 0 ? `, late by ${formatOverdueHM(status.overdueMinutes)}` : ''
+      }`;
+    case 'orange':
+      return `${to}: from ${formatClock(window.checkAtMs)} with no scan or message`;
+    default:
+      return null;
+  }
 }
 
 /** Phase 3 — Status Detail: the escalation ladder, current rung expanded. */
@@ -78,16 +85,15 @@ export function StatusDetailScreen() {
                 step={step}
                 isCurrent={step.level === currentLevel}
                 isOpen={expanded === step.level}
-                context={step.level === currentLevel && live ? liveContext(live.status) : null}
+                context={live ? rungContext(step.level, live.status) : null}
                 onToggle={() => setExpanded((v) => (v === step.level ? null : step.level))}
               />
             </SafeWidget>
           ))}
 
           <Text style={[styles.footnote, { color: palette.textMuted }]}>
-            Yellow after {ESCALATION_RULES.greenGraceMinutes} min past ETA · Orange after{' '}
-            {ESCALATION_RULES.orangeAfterOverdueMinutes} min (or late on{' '}
-            {ESCALATION_RULES.lowBatteryPct}% battery) · Red only when someone raises an SOS.
+            Times are worked out from about 4,000 recorded hikes, mostly in the Alps, and adjusted for
+            climb, altitude, group size and your own pace so far. Red only ever starts with an SOS.
           </Text>
         </ScrollView>
       </SafeAreaView>
@@ -189,6 +195,6 @@ const styles = StyleSheet.create({
   cardBody: { paddingHorizontal: 20, paddingBottom: 20, gap: 8 },
   meaning: { fontSize: 16, lineHeight: 22 },
   todo: { fontSize: 15, lineHeight: 21 },
-  context: { fontSize: 13, marginTop: 2 },
+  context: { fontSize: 14, lineHeight: 19, marginTop: 2 },
   footnote: { fontSize: 12, lineHeight: 17, textAlign: 'center', marginTop: 4 },
 });

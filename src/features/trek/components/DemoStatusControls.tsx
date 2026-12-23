@@ -16,8 +16,8 @@ interface DemoStatusControlsProps {
   lowBatterySimulated: boolean;
   sosActive: boolean;
   onAdvance: (minutes: number) => void;
-  /** Jumps the clock to N minutes past the next ETA. */
-  onJumpPastEta: (minutesLate: number) => void;
+  /** Jumps the clock to where the next checkpoint turns yellow or orange. */
+  onJumpTo: (rung: 'late' | 'check') => void;
   onResetClock: () => void;
   /** Opens the Phase 4 checkpoint scanner (it has its own demo-QR fallback). */
   onOpenScanner: () => void;
@@ -73,14 +73,14 @@ export function DemoStatusControls(props: DemoStatusControlsProps) {
             {props.nextLabel ? (
               <>
                 <SelectableChip columns={2}
-                  label={`${props.nextLabel} ETA +18m`}
+                  label={`Late for ${props.nextLabel}`}
                   selected={false}
-                  onPress={() => props.onJumpPastEta(18)}
+                  onPress={() => props.onJumpTo('late')}
                 />
                 <SelectableChip columns={2}
-                  label={`${props.nextLabel} ETA +47m`}
+                  label="Time to check"
                   selected={false}
-                  onPress={() => props.onJumpPastEta(47)}
+                  onPress={() => props.onJumpTo('check')}
                 />
               </>
             ) : null}
